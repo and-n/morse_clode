@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 import { newProgress, type Mode, type Progress } from './course'
 import {
-  autoAdvance, claudeChanged, DEFAULT_PREFS, initialState, pressKey,
+  autoAdvance, claudeChanged, DEFAULT_PREFS, initialState, NOTICE_NO_SOUND, pressKey, setMode, soundLost,
   type ClaudeStatus, type Ctx, type Prefs, type Step,
 } from './trainer'
 
@@ -76,7 +76,7 @@ test('Claude done: pause, OK only when focused, no auto-advance until Enter', ()
   expect(done.state.claude).toBe('done'); expect(done.state.pausedByClaude).toBe(true)
   expect(done.effects).toContainEqual({ type: 'play', text: 'OK' })
   expect(claudeChanged(answered.state, 'idle', false, ctxOf(answered)).effects).toEqual([])
-  expect(autoAdvance(done.state, ctxOf(done), true).state.awaitingNext).toBe(true)
+  expect(autoAdvance(done.state, ctxOf(done), true, done.state.exercise).state.awaitingNext).toBe(true)
   expect(press(done, 'return').state.awaitingNext).toBe(false)
 })
 test('Enter starts the first exercise when the pane opens on an empty screen', () => {
@@ -125,9 +125,9 @@ test('delete erases in silent mode; unknown key names are passed on', () => {
 })
 test('the timer advances only while the pane has the focus', () => {
   const answered = press(exerciseOn('K', 'ear', {}, 'busy'), 'k')
-  const away = autoAdvance(answered.state, ctxOf(answered), false)
+  const away = autoAdvance(answered.state, ctxOf(answered), false, answered.state.exercise)
   expect(away.state.awaitingNext).toBe(true); expect(away.effects).toEqual([])
-  expect(autoAdvance(answered.state, ctxOf(answered), true).state.awaitingNext).toBe(false)
+  expect(autoAdvance(answered.state, ctxOf(answered), true, answered.state.exercise).state.awaitingNext).toBe(false)
 })
 
 // Koch groups.
@@ -208,4 +208,38 @@ test('a hinted wrong single that replays waits for the replay', () => {
   const s = press(exerciseOn('K'), 'tab', 'm')
   expect(s.effects).toContainEqual({ type: 'play', text: 'K' })
   expect(s.effects).toContainEqual({ type: 'scheduleNext', ms: 1500 })
+})
+
+// Final review fixes.
+test('sound lost mid-group: a fresh single in silent mode, with the notice', () => {
+  const typing = press(exerciseOn('KMMKM'), 'k')
+  const s = soundLost(typing.state, ctxOf(typing))
+  expect(s.prefs.mode).toBe('silent'); expect(s.state.target?.length).toBe(1); expect(s.state.typed).toBe('')
+  expect(s.state.notice).toBe(NOTICE_NO_SOUND); expect(s.state.soundAvailable).toBe(false)
+  expect(s.effects).toContainEqual({ type: 'savePrefs' }); expect(s.progress.window).toEqual([])
+  const already = exerciseOn('K', 'silent')
+  expect(soundLost(already.state, ctxOf(already)).effects).toEqual([])   // nothing to change, nothing to save
+})
+test('a mode set from outside the pane treats a group as the arrows do; the same mode changes nothing', () => {
+  const group = press(exerciseOn('KMMKM'), 'k', 'm')
+  expect(setMode(group.state, ctxOf(group), 'silent').state.target?.length).toBe(1)
+  const same = setMode(group.state, ctxOf(group), 'ear')
+  expect(same.state.typed).toBe('KM'); expect(same.effects).toEqual([])
+})
+test('a dropped letter costs one answer, not the rest of the group', () => {
+  const s = press(exerciseOn('KMMKM'), 'k', 'm', 'k', 'm', 'return')
+  expect(s.progress.window).toEqual(['correct', 'correct', 'wrong', 'correct', 'correct'])
+})
+test('an extra letter costs one answer, not the rest of the group', () => {
+  const s = press(exerciseOn('KMMKM'), 'm', 'k', 'm', 'm', 'k')
+  expect(s.progress.window).toEqual(['correct', 'correct', 'correct', 'correct', 'wrong'])
+  expect(s.effects).toContainEqual({ type: 'play', text: 'KMMKM' })
+})
+test('a timer from an earlier exercise does not move a later one on', () => {
+  const answered = press(exerciseOn('K'), 'm')                 // wrong: its timer is set for this exercise
+  const stale = answered.state.exercise
+  const next = press(answered, 'return', 'm')                   // Enter early, then answer the next one
+  expect(next.state.awaitingNext).toBe(true)
+  expect(autoAdvance(next.state, ctxOf(next), true, stale).state.awaitingNext).toBe(true)
+  expect(autoAdvance(next.state, ctxOf(next), true, next.state.exercise).state.awaitingNext).toBe(false)
 })

@@ -3,7 +3,7 @@
 import type { Elements, RenderSurface } from 'claude-code'
 import { answersToUnlock, lessonChars, localDate, streakDays, windowAccuracy } from '../src/course'
 import { codeOf } from '../src/morse'
-import { isGroup } from '../src/trainer'
+import { isGroup, matchedPositions } from '../src/trainer'
 import type { MorseSession } from '../types'
 
 export type PaneElements = Elements[RenderSurface]
@@ -101,9 +101,9 @@ export function paneLines(session: MorseSession, today: string, isFocused: boole
 
 /** A scored group: ✓, or ✗ with what was typed and the code of every character missed. */
 function groupFeedback(f: { expected: string; typed: string; hinted: boolean }): Line[] {
-  const missed = [...f.expected].flatMap((c, i) =>
-    f.typed.charAt(i) === c ? [] : [`${i + 1} ${c} ${drawCode(codeOf(c) ?? '')}`])
-  const mark = missed.length === 0 ? '✓' : '✗'
+  const matched = matchedPositions(f.expected, f.typed)
+  const missed = [...f.expected].flatMap((c, i) => matched[i] ? [] : [`${i + 1} ${c} ${drawCode(codeOf(c) ?? '')}`])
+  const mark = f.typed === f.expected ? '✓' : '✗'
   if (f.hinted) return [{ text: `${mark} ${f.expected} hinted — doesn't count toward the next character`, color: 'subtle' }]
   if (missed.length === 0) return [{ text: `${mark} ${f.expected}`, color: 'success', bold: true }]
   return [

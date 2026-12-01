@@ -1,4 +1,4 @@
-import { expect, test } from 'claude-code/testing'
+import { expect, mock, test } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
 import type { On } from 'claude-code'
 import { newProgress } from '../src/course'
@@ -7,6 +7,7 @@ import { memoryStore } from './testkit'
 
 async function startSession($: Engine, on: On, stored: Record<string, unknown> = {}) {
   const memory = memoryStore(on, stored)
+  mock.clock(on)
   on('command.register', () => ({ value: { command: 'morse' } }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('session.info', () => ({ value: { transcriptPath: '', platform: 'macos' } }))

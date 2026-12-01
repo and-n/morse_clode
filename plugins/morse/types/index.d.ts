@@ -20,6 +20,7 @@ export type MorseTrainer = {
   target: string | null
   typed: string
   sinceGroup: number
+  exercise: number
   hintOpen: boolean
   hintUsed: boolean
   feedback:

@@ -8,7 +8,7 @@ import {
   loadPrefs, loadProgress, PREFS_KEY, PROGRESS_KEY, savePrefsValue, saveProgressValue,
 } from '../src/prefs'
 import {
-  autoAdvance, claudeChanged, DEFAULT_PREFS, initialState, MAX_WPM, MIN_WPM, NOTICE_NO_SOUND, pressKey,
+  autoAdvance, claudeChanged, DEFAULT_PREFS, initialState, MAX_WPM, MIN_WPM, pressKey, setMode, soundLost,
   type Ctx, type Step,
 } from '../src/trainer'
 import { wavBase64 } from '../src/wav'
@@ -32,7 +32,7 @@ function emptySession(): Session {
 
 // Change the shape tag whenever `Session` changes: a value an older version stored is then
 // read as the initial value instead of being misread.
-export const sessionAtom = atom({ plugin: 'morse', key: 'session' } as const, emptySession(), { shape: 'session-2' })
+export const sessionAtom = atom({ plugin: 'morse', key: 'session' } as const, emptySession(), { shape: 'session-3' })
 
 /** The session as the pane draws it. */
 export function readSession($: Engine): Promise<Session> {
@@ -77,12 +77,12 @@ export async function handleClaude($: Engine, status: 'busy' | 'waiting' | 'idle
   await applyStep($, claudeChanged(session.trainer, status, paneFocused, await context($, session)))
 }
 
-/** The timer after an answer: the next exercise, unless paused for Claude. */
-async function onTimer($: Engine): Promise<void> {
+/** The timer after an answer to `exercise`: the next exercise, unless paused for Claude or already moved on. */
+async function onTimer($: Engine, exercise: number): Promise<void> {
   const session = await read($, sessionAtom)
-  if (!session.trainer.awaitingNext) return
+  if (!session.trainer.awaitingNext || session.trainer.exercise !== exercise) return
   const focused = (await $.ui.panes()).find(p => p.id === PANE_ID)?.isFocused ?? false
-  await applyStep($, autoAdvance(session.trainer, await context($, session), focused))
+  await applyStep($, autoAdvance(session.trainer, await context($, session), focused, exercise))
 }
 
 /** Writes the step into the session and carries out its effects. */
@@ -92,7 +92,10 @@ export async function applyStep($: Engine, step: Step): Promise<void> {
   // without its next step.
   for (const effect of step.effects) {
     if (effect.type === 'play') play($, effect.text, step.prefs.wpm)
-    if (effect.type === 'scheduleNext') $.clock.after(effect.ms, () => void onTimer($))
+    if (effect.type === 'scheduleNext') {
+      const exercise = step.state.exercise
+      $.clock.after(effect.ms, () => void onTimer($, exercise))
+    }
   }
   const savePrefs = step.effects.some(e => e.type === 'savePrefs')
   // The answer is already in step.progress; write it once.
@@ -119,12 +122,8 @@ function play($: Engine, text: string, wpm: number): void {
 
 /** No player (not macOS, or `afplay` failed): fall back to silent mode and say so. */
 export async function soundUnavailable($: Engine): Promise<void> {
-  const next = await update($, sessionAtom, s => ({
-    ...s,
-    prefs: { ...s.prefs, mode: 'silent' as const },
-    trainer: { ...s.trainer, soundAvailable: false, notice: NOTICE_NO_SOUND },
-  }))
-  await $.store.set(PREFS_KEY, savePrefsValue(next.prefs))
+  const session = await read($, sessionAtom)
+  await applyStep($, soundLost(session.trainer, await context($, session)))
 }
 
 export const STATUS_HINT = 'Morse: /morse'
@@ -203,7 +202,7 @@ export async function runCommand($: Engine, args: string, isFullscreen: boolean)
   if (verb === 'mode' && (value === 'ear' || value === 'silent') && words.length === 2) {
     const session = await read($, sessionAtom)
     if (value === 'ear' && !session.trainer.soundAvailable) return 'Sound is unavailable here; staying in silent mode.'
-    await setPrefs($, p => ({ ...p, mode: value }))
+    await applyStep($, setMode(session.trainer, await context($, session), value))
     return value === 'ear' ? 'Mode: by ear.' : 'Mode: silent.'
   }
   if (verb === 'speed' && words.length === 2) {

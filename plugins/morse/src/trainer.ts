@@ -40,6 +40,8 @@ export type TrainerState = {
   typed: string
   /** Single exercises since the last group or card. */
   sinceGroup: number
+  /** Counts the screens shown, so a timer set for one exercise never moves a later one on. */
+  exercise: number
   hintOpen: boolean
   /** The cheat strip was open at some point during this exercise: its answer counts as hinted. */
   hintUsed: boolean
@@ -72,6 +74,7 @@ export function initialState(prefs: Prefs, progress: Progress): TrainerState {
     target: null,
     typed: '',
     sinceGroup: 0,
+    exercise: 0,
     hintOpen: false,
     hintUsed: false,
     feedback: null,
@@ -197,18 +200,44 @@ function answer(s: TrainerState, ctx: Ctx, correct: boolean, answered: string): 
 }
 
 /**
- * Scores a group position by position: each character is one by-ear answer (all hinted if the
- * cheat strip was opened during the group). Letters not typed are wrong. A wrong group plays again.
+ * Which characters of `expected` the typed letters account for: a longest common subsequence, so a
+ * dropped or an extra letter costs one character, not every one after it.
+ */
+export function matchedPositions(expected: string, typed: string): boolean[] {
+  const e = [...expected], t = [...typed]
+  // rest[i][j]: the longest common subsequence of e from i and t from j.
+  const rest = Array.from({ length: e.length + 1 }, () => Array<number>(t.length + 1).fill(0))
+  for (let i = e.length - 1; i >= 0; i--) {
+    for (let j = t.length - 1; j >= 0; j--) {
+      const row = rest[i]!, below = rest[i + 1]!
+      row[j] = e[i] === t[j] ? below[j + 1]! + 1 : Math.max(below[j]!, row[j + 1]!)
+    }
+  }
+  const matched = e.map(() => false)
+  let i = 0, j = 0
+  while (i < e.length && j < t.length) {
+    if (e[i] === t[j]) {
+      matched[i] = true
+      i++; j++
+    } else if (rest[i + 1]![j]! >= rest[i]![j + 1]!) i++
+    else j++
+  }
+  return matched
+}
+
+/**
+ * Scores a group: each character is one by-ear answer (all hinted if the cheat strip was opened
+ * during the group), right when the typed letters account for it in order. A wrong group plays again.
  */
 function answerGroup(s: TrainerState, ctx: Ctx, typed: string): Step {
   const expected = s.target ?? ''
   const hinted = s.hintOpen || s.hintUsed
   let progress = ctx.progress
-  let allRight = true
+  const matched = matchedPositions(expected, typed)
+  const allRight = typed === expected
   const effects: Effect[] = []
   for (const [i, char] of [...expected].entries()) {
-    const correct = typed.charAt(i) === char
-    if (!correct) allRight = false
+    const correct = matched[i] ?? false
     const outcome: Outcome = hinted ? 'hinted' : correct ? 'correct' : 'wrong'
     progress = recordAnswer(progress, char, 'ear', outcome, ctx.today).progress
     effects.push({ type: 'saveAnswer', char, mode: 'ear', outcome })
@@ -242,6 +271,7 @@ function nextDelay(outcome: Outcome, replayMs: number): number {
 export function advance(s: TrainerState, ctx: Ctx): Step {
   const cleared = {
     ...s, typed: '', feedback: null, awaitingNext: false, pausedByClaude: false, notice: null, hintUsed: s.hintOpen,
+    exercise: s.exercise + 1,
   }
   const p = ctx.progress
   if (p.introduced < p.unlocked) {
@@ -259,11 +289,13 @@ export function advance(s: TrainerState, ctx: Ctx): Step {
 }
 
 /**
- * The timer's move to the next exercise. Does nothing while paused for Claude, or while the pane
- * doesn't have the focus (the person went back to the chat: no sound outside the pane).
+ * The timer set for `exercise` moves on to the next exercise. Does nothing once that exercise is
+ * gone (Enter moved on early), while paused for Claude, or while the pane doesn't have the focus
+ * (the person went back to the chat: no sound outside the pane).
  */
-export function autoAdvance(s: TrainerState, ctx: Ctx, paneFocused: boolean): Step {
-  return s.awaitingNext && !s.pausedByClaude && paneFocused ? advance(s, ctx) : step(s, ctx)
+export function autoAdvance(s: TrainerState, ctx: Ctx, paneFocused: boolean, exercise: number): Step {
+  const current = s.exercise === exercise
+  return current && s.awaitingNext && !s.pausedByClaude && paneFocused ? advance(s, ctx) : step(s, ctx)
 }
 
 /** Claude's session status changed. */
@@ -288,15 +320,28 @@ function changeSpeed(s: TrainerState, ctx: Ctx, delta: number): Step {
 }
 
 function toggleMode(s: TrainerState, ctx: Ctx): Step {
-  const mode: Mode = ctx.prefs.mode === 'ear' ? 'silent' : 'ear'
+  return setMode(s, ctx, ctx.prefs.mode === 'ear' ? 'silent' : 'ear')
+}
+
+/**
+ * Every change of mode: the pane's arrows, `/morse mode`, lost sound. Groups are by ear, so an
+ * unanswered one gives way to a fresh single exercise in silent mode.
+ */
+export function setMode(s: TrainerState, ctx: Ctx, mode: Mode): Step {
+  if (mode === ctx.prefs.mode) return step(s, ctx)
   if (mode === 'ear' && !s.soundAvailable) return step({ ...s, notice: NOTICE_NO_SOUND }, ctx)
-  if (isGroup(s.target) && !s.awaitingNext) {
-    // Groups are by ear: an unanswered one gives way to a fresh single exercise.
-    const fresh = advance({ ...s, sinceGroup: 0 }, { ...ctx, prefs: { ...ctx.prefs, mode } })
+  const changed = { ...ctx, prefs: { ...ctx.prefs, mode } }
+  if (mode === 'silent' && isGroup(s.target) && !s.awaitingNext) {
+    const fresh = advance({ ...s, sinceGroup: 0 }, changed)
     return { ...fresh, effects: [{ type: 'savePrefs' }, ...fresh.effects] }
   }
-  const next = { ...s, typed: '', notice: null }
-  return { ...step(next, { ...ctx, prefs: { ...ctx.prefs, mode } }), effects: [{ type: 'savePrefs' }] }
+  return { ...step({ ...s, typed: '', notice: null }, changed), effects: [{ type: 'savePrefs' }] }
+}
+
+/** No player (not macOS, or `afplay` failed): silent mode from now on, and say so. */
+export function soundLost(s: TrainerState, ctx: Ctx): Step {
+  const next = setMode({ ...s, soundAvailable: false }, ctx, 'silent')
+  return { ...next, state: { ...next.state, notice: NOTICE_NO_SOUND } }
 }
 
 function replay(s: TrainerState, ctx: Ctx): Step {
