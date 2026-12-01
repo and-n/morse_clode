@@ -3,9 +3,9 @@ import type { Engine } from 'claude-code/testing'
 import type { On } from 'claude-code'
 import { newProgress } from '../src/course'
 import { loadPrefs, loadProgress, savePrefsValue, saveProgressValue } from '../src/prefs'
-import { memoryStore } from './testkit'
+import { memoryStore, type StoreControl } from './testkit'
 
-async function startSession($: Engine, on: On, stored: Record<string, unknown> = {}, control = { failWrites: false }) {
+async function startSession($: Engine, on: On, stored: Record<string, unknown> = {}, control: StoreControl = {}) {
   const memory = memoryStore(on, stored, control)
   mock.clock(on)
   on('command.register', () => ({ value: { command: 'morse' } }))
@@ -52,6 +52,7 @@ test('/morse help explains how to practise; the usage points to it', async ($, o
   expect(help).toMatch(/By ear: .*press its key/)
   expect(help).toMatch(/Silent: .*type its code/)
   expect(help).toMatch(/pairs, threes/)
+  expect(help).toMatch(/right\s+move you up a step/)
   expect(help).toMatch(/\/morse groups off/)
   expect(help).not.toMatch(/letters/)
   expect(await morse('dance')).toContain('/morse help')
@@ -76,11 +77,24 @@ test('a pref change keeps what another session saved meanwhile', async ($, on) =
   expect(prefs.wpm).toBe(22); expect(prefs.autoOpen).toBe(false); expect(prefs.mode).toBe('silent'); expect(prefs.ladder).toBe(false)
 })
 test('a change kept only in the session after a failed write survives the next one', async ($, on) => {
-  const control = { failWrites: false }
+  const control: StoreControl = {}
   const { memory, morse } = await startSession($, on, {}, control)
   control.failWrites = true
   expect(await morse('speed 18')).toContain('18 WPM')          // the write fails; the session keeps 18
   control.failWrites = false
   await morse('auto off')
+  expect(loadPrefs(memory.prefs).wpm).toBe(18); expect(loadPrefs(memory.prefs).autoOpen).toBe(false)
+})
+test('a write still on its way is not undone by the next change', async ($, on) => {
+  let release = () => {}
+  const control: StoreControl = { gate: new Promise<void>(resolve => { release = resolve }) }
+  const { memory, morse } = await startSession($, on, {}, control)
+  const first = morse('speed 18')                               // its write waits behind the lock
+  for (let i = 0; i < 100 && !control.writes; i++) await morse('help')
+  expect(control.writes).toBe(1)
+  const second = morse('auto off')
+  for (let i = 0; i < 100 && control.writes === 1; i++) await morse('help')
+  release()
+  await first; await second
   expect(loadPrefs(memory.prefs).wpm).toBe(18); expect(loadPrefs(memory.prefs).autoOpen).toBe(false)
 })

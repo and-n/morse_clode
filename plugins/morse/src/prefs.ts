@@ -46,7 +46,8 @@ export function loadProgress(raw: unknown): Progress {
     unlocked,
     introduced: clampInt(raw.introduced, 0, unlocked, 0),
     window: readWindow(raw.window),
-    plainWindow: readWindow(raw.plainWindow),
+    // Stored before the two windows: both tracks go on from the one window there was.
+    plainWindow: readWindow('plainWindow' in raw ? raw.plainWindow : raw.window),
     stats: loadStats(raw.stats),
     practiceDays,
     groupLength: clampInt(raw.groupLength, 1, MAX_GROUP, 1),

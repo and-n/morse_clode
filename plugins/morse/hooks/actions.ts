@@ -39,37 +39,48 @@ export function readSession($: Engine): Promise<Session> {
   return read($, sessionAtom)
 }
 
-// Per store key, when the session's own value is the one to use: its last write failed (the
-// next write retries), or the store holds a newer plugin version's value (never written over).
-const unsaved: Record<string, boolean> = {}
+// Per store key. The session's own value is the one to use while its write is on the way
+// (`inFlight`) or after it failed (`failed`: retried at the next read). A value a newer plugin
+// version stored is never written over (`newer`), nor one this session could not read (`unreadable`).
+const inFlight: Record<string, number> = {}
+const failed: Record<string, unknown> = {}
 const newer: Record<string, boolean> = {}
+const unreadable: Record<string, boolean> = {}
 
 /**
  * The value stored at `key`, read with `load`, so a change another session saved is not written
  * over; `undefined` where the session's own value is to be used instead.
  */
 async function fromStore<T>($: Engine, key: string, load: (raw: unknown) => T): Promise<T | undefined> {
-  if (unsaved[key] || newer[key]) return undefined
+  if (inFlight[key]) return undefined
+  let raw: unknown
   try {
-    const raw = await $.store.get(key)
-    if (isNewerVersion(raw)) {
-      newer[key] = true
-      return undefined
-    }
-    return load(raw)
+    raw = await $.store.get(key)
   } catch {
+    unreadable[key] = true
     return undefined
   }
+  unreadable[key] = false
+  newer[key] = isNewerVersion(raw)
+  if (newer[key]) return undefined
+  if (key in failed) {
+    await save($, key, failed[key])
+    return undefined
+  }
+  return load(raw)
 }
 
-/** Writes `value` at `key`, unless a newer version owns it; a failed write leaves the session's value in charge. */
+/** Writes `value` at `key`, unless a newer version owns it or it could not be read; a failed write is retried later. */
 async function save($: Engine, key: string, value: unknown): Promise<void> {
-  if (newer[key]) return
+  if (newer[key] || unreadable[key]) return
+  inFlight[key] = (inFlight[key] ?? 0) + 1
   try {
     await $.store.set(key, value)
-    unsaved[key] = false
+    delete failed[key]
   } catch {
-    unsaved[key] = true
+    failed[key] = value
+  } finally {
+    inFlight[key] = (inFlight[key] ?? 1) - 1
   }
 }
 
@@ -99,11 +110,21 @@ type Moment = { prefs?: Session['prefs']; progress?: Session['progress']; today:
  * one session never writes over what another session saved.
  */
 async function moment($: Engine, stored = false): Promise<Moment> {
-  const prefs = stored ? await fromStore($, PREFS_KEY, loadPrefs) : undefined
-  const progress = stored ? await fromStore($, PROGRESS_KEY, loadProgress) : undefined
-  const now = await $.clock.now()
+  const [prefs, progress, now] = await Promise.all([
+    stored ? fromStore($, PREFS_KEY, loadPrefs) : undefined,
+    stored ? fromStore($, PROGRESS_KEY, loadProgress) : undefined,
+    $.clock.now(),
+  ])
   return { prefs, progress, today: localDate(new Date(now)), now }
 }
+
+/**
+ * Prefs as stored, but with this session's own mode: a mode arriving from another session would
+ * skip `setMode`'s switch (an exercise built for the other mode, lost sound), so it waits for the
+ * next start.
+ */
+const withOwnMode = (stored: Session['prefs'] | undefined, own: Session['prefs']) =>
+  stored === undefined ? own : { ...stored, mode: own.mode }
 
 /**
  * Runs a trainer step on the session as it stands when it is written, so an event that lands in
@@ -113,7 +134,8 @@ async function moment($: Engine, stored = false): Promise<Moment> {
 async function apply($: Engine, m: Moment, compute: (trainer: Session['trainer'], ctx: Ctx) => Step): Promise<Step | undefined> {
   const out: { step?: Step } = {}
   await update($, sessionAtom, s => {
-    const ctx: Ctx = { prefs: m.prefs ?? s.prefs, progress: m.progress ?? s.progress, today: m.today, now: m.now, random: Math.random }
+    const prefs = withOwnMode(m.prefs, s.prefs)
+    const ctx: Ctx = { prefs, progress: m.progress ?? s.progress, today: m.today, now: m.now, random: Math.random }
     const step = compute(s.trainer, ctx)
     out.step = step
     return step.handled ? { ...s, trainer: step.state, prefs: step.prefs, progress: step.progress } : s
@@ -225,7 +247,7 @@ export async function closedByPerson($: Engine): Promise<void> {
 /** Changes prefs as the store holds them (another session's changes stay), in the session and the store. */
 async function setPrefs($: Engine, change: (p: Session['prefs']) => Session['prefs']): Promise<Session> {
   const stored = await fromStore($, PREFS_KEY, loadPrefs)
-  const next = await update($, sessionAtom, s => ({ ...s, prefs: change(stored ?? s.prefs) }))
+  const next = await update($, sessionAtom, s => ({ ...s, prefs: change(withOwnMode(stored, s.prefs)) }))
   await save($, PREFS_KEY, savePrefsValue(next.prefs))
   return next
 }
@@ -238,7 +260,7 @@ export const HELP = [
   '2. Press Enter. Each new character starts with a card: listen, then press that character.',
   '3. By ear: a character plays — press its key. Space plays it again.',
   '   By ear, each lesson climbs: single characters, then pairs, threes, fours and fives. 18 of your last 20 right',
-  '   moves you up a step; after fives comes a new character. Type all the characters you heard; the last one',
+  '   move you up a step; after fives comes a new character. Type all the characters you heard; the last one',
   '   checks them, Enter checks early. /morse groups off keeps to single characters.',
   '   Silent: a character is shown — type its code with . (dot) and - (dash), then Enter. Backspace erases.',
   '4. Tab shows the codes of the lesson\'s characters; answers given with it open don\'t count.',
@@ -292,7 +314,9 @@ export async function runCommand($: Engine, args: string, isFullscreen: boolean)
     const progress = newProgress()
     await update($, sessionAtom, s => ({ ...s, progress, trainer: initialState(s.prefs, progress) }))
     await save($, PROGRESS_KEY, saveProgressValue(progress))
-    return 'Morse progress reset.'
+    return newer[PROGRESS_KEY]
+      ? 'Morse progress reset in this session only: the stored progress belongs to a newer version of the plugin.'
+      : 'Morse progress reset.'
   }
   return USAGE
 }

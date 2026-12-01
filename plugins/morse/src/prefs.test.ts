@@ -31,3 +31,7 @@ test('the silent track has its own window in the store', () => {
   expect(loadProgress({ v: 1 }).plainWindow).toEqual([])
   expect(loadProgress({ v: 1, plainWindow: ['wrong', 'maybe', 'correct'] }).plainWindow).toEqual(['wrong', 'correct'])
 })
+test('progress from before the two windows: both tracks go on from the old window', () => {
+  const p = loadProgress({ v: 1, window: ['correct', 'wrong'] })
+  expect(p.window).toEqual(['correct', 'wrong']); expect(p.plainWindow).toEqual(['correct', 'wrong'])
+})

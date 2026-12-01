@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 import { newProgress, type Mode, type Progress } from './course'
 import {
-  autoAdvance, claudeChanged, DEFAULT_PREFS, initialState, NOTICE_NO_SOUND, pressKey, setMode, soundLost,
+  autoAdvance, claudeChanged, DEFAULT_PREFS, initialState, NOTICE_NO_SOUND, passesThrough, pressKey, setMode, soundLost,
   type ClaudeStatus, type Ctx, type Prefs, type Step,
 } from './trainer'
 
@@ -304,4 +304,8 @@ test('a step up is announced on the first run of the new length only', () => {
 test('groups off with a group on screen: it counts on the plain track', () => {
   const s = press(withProgress(exerciseOn('KM', 'ear', { ladder: false }), { groupLength: 2 }), 'k', 'm')
   expect(s.progress.plainWindow).toEqual(['correct', 'correct']); expect(s.progress.window).toEqual([])
+})
+test('keys the trainer never uses pass straight through, with no work done', () => {
+  for (const key of ['escape', 'pageup', 'home', 'f5']) expect(passesThrough(key)).toBe(true)
+  for (const key of ['k', 'return', 'backspace', 'delete', 'tab', 'space', 'up', '.', 'л']) expect(passesThrough(key)).toBe(false)
 })

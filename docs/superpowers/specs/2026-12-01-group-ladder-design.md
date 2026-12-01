@@ -44,6 +44,13 @@ then a new character.
 - **Step-ups are announced.** The first run of a new length carries a notice
   (`Step 2/5: pairs — type both characters you hear`). Switching to by ear starts a fresh run of
   the step's length, which plays; a pause for Claude survives a mode switch.
+- **Sessions share the store.** Keys, commands and auto-open read prefs and progress from the
+  store first, so another session's changes stick — except the mode, which stays each session's
+  own (a mode arriving from elsewhere would skip the switch between modes). Each trainer step is
+  computed on the session state as it stands when written. The session's own value wins while
+  its write is on the way or after it failed (retried at the next read); a store that could not
+  be read, or that a newer plugin version wrote, is never written over.
+- **Upgrading.** Progress stored before the two windows seeds both from its one window.
 - **Mixed versions.** An older plugin version (another session not yet updated, or a downgrade)
   reads the store but drops `ladder` and `groupLength` when it writes: the ladder turns back on and
   the step falls back to singles. Accepted: it only happens while versions are mixed.

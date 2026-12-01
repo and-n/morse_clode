@@ -90,11 +90,17 @@ const canPlay = (s: Pick<TrainerState, 'soundAvailable'>, prefs: Prefs) => prefs
 /** Answers climb the group ladder only by ear, with sound, and with groups on. */
 export const onLadder = (s: Pick<TrainerState, 'soundAvailable'>, prefs: Prefs) => prefs.ladder && canPlay(s, prefs)
 
+// Key names the trainer uses; every other name (escape, page up, home, …) goes on to the engine.
+const USED_NAMES = ['up', 'down', 'left', 'right', 'tab', 'space', ' ', 'return', 'backspace', 'delete']
+
+/** Keys the trainer never uses, whatever its state: the pane hands them on without any work. */
+export function passesThrough(key: string): boolean {
+  return normalizeKey(key).kind === 'none' && !USED_NAMES.includes(key)
+}
+
 export function pressKey(s: TrainerState, input: { key: string }, ctx: Ctx): Step {
   const key = input.key
   switch (key) {
-    case 'escape':
-      return step(s, ctx, [], false)
     case 'up':
     case ']':
       return changeSpeed(s, ctx, +1)
@@ -117,10 +123,7 @@ export function pressKey(s: TrainerState, input: { key: string }, ctx: Ctx): Ste
       return replay(s, ctx)
   }
 
-  // Key names this trainer has no use for (page up, home, …) go on to the engine.
-  if (normalizeKey(key).kind === 'none' && !['return', 'backspace', 'delete'].includes(key)) {
-    return step(s, ctx, [], false)
-  }
+  if (passesThrough(key)) return step(s, ctx, [], false)
 
   if (s.screen === 'intro') {
     if (key !== 'return') return step(s, ctx)

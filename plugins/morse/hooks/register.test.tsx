@@ -4,7 +4,7 @@ import type { On, UiPane } from 'claude-code'
 import { newProgress } from '../src/course'
 import { loadPrefs, savePrefsValue, saveProgressValue } from '../src/prefs'
 import { DEFAULT_PREFS } from '../src/trainer'
-import { memoryStore } from './testkit'
+import { memoryStore, type StoreControl } from './testkit'
 
 const PANE = {
   plugin: 'morse',
@@ -22,13 +22,13 @@ const PANE = {
 
 type Options = {
   fullscreen?: boolean; placed?: boolean; audio?: 'ok' | 'reject' | 'hang'
-  platform?: 'macos' | 'windows' | 'wsl' | 'linux' | 'unknown'; stored?: Record<string, unknown>
+  platform?: 'macos' | 'windows' | 'wsl' | 'linux' | 'unknown'; stored?: Record<string, unknown>; control?: StoreControl
 }
 
 /** Starts a session with the store, panes, status and audio answered by the test. */
 async function start($: Engine, on: On, options: Options = {}) {
-  const { fullscreen = true, placed = true, audio = 'ok', platform = 'macos', stored = {} } = options
-  const memory = memoryStore(on, stored)
+  const { fullscreen = true, placed = true, audio = 'ok', platform = 'macos', stored = {}, control = {} } = options
+  const memory = memoryStore(on, stored, control)
   mock.clock(on)
   const opens: unknown[] = []
   const statuses: (string | undefined)[] = []
@@ -202,6 +202,7 @@ test('a store written by a newer version is left alone; the session still works'
   await morse($, 'reset confirm')
   expect(memory.prefs).toEqual({ v: 2, future: true }); expect(memory.progress).toEqual({ v: 2, future: true })
   expect(await text()).toMatch(/18 WPM · silent/)
+  expect((await morse($, 'reset confirm')).text).toMatch(/this session only/)
 })
 
 test('a status change and a command at the same moment both land', async ($, on) => {
@@ -212,4 +213,38 @@ test('a status change and a command at the same moment both land', async ($, on)
   const drawn = await text()
   expect(drawn).toMatch(/Claude is done/)                   // the status was not written over by the command
   expect(drawn).toMatch(/· silent ·/)                       // nor the mode by the status
+})
+
+test('the mode stays this session\'s own: another session\'s choice does not bypass the switch', async ($, on) => {
+  const { memory, text } = await start($, on, { platform: 'linux' })     // sound lost here: silent, with a notice
+  memory.prefs = savePrefsValue({ ...loadPrefs(memory.prefs), mode: 'ear' })   // another session chose by ear
+  await morse($, 'speed 18')
+  let drawn = await text()
+  expect(drawn).toMatch(/18 WPM · silent/); expect(drawn).toMatch(/Sound unavailable/)
+  await morse($, 'mode silent')                                       // already silent here: nothing to switch
+  drawn = await text()
+  expect(drawn).toMatch(/Sound unavailable/)
+})
+
+test('a store that cannot be read is not written over', async ($, on) => {
+  const stored = { prefs: savePrefsValue({ ...DEFAULT_PREFS, wpm: 22, introSeen: true }) }
+  const { memory } = await start($, on, { platform: 'linux', stored, control: { failReads: true } })
+  expect(memory.prefs).toEqual(stored.prefs)
+})
+
+test('a failed write is retried at the next read, unless a newer version took the store meanwhile', async ($, on) => {
+  const control: StoreControl = {}
+  const { memory } = await start($, on, { control })
+  control.failWrites = true
+  await morse($, 'speed 18')
+  control.failWrites = false
+  await $.session.state({ status: 'busy' })                  // reads the prefs for auto-open
+  expect(loadPrefs(memory.prefs).wpm).toBe(18)
+  control.failWrites = true
+  await morse($, 'speed 20')
+  control.failWrites = false
+  memory.prefs = { v: 2, future: true }
+  await $.session.state({ status: 'idle' })
+  await $.session.state({ status: 'busy' })
+  expect(memory.prefs).toEqual({ v: 2, future: true })
 })

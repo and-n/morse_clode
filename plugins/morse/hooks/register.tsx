@@ -1,4 +1,5 @@
 import type { Register } from 'claude-code'
+import { passesThrough } from '../src/trainer'
 import { closedByPerson, followClaude, handleKey, loadSession, PANE_ID, readSession, runCommand } from './actions'
 import { drawPane } from './pane'
 
@@ -32,7 +33,7 @@ export const register: Register = on => {
   })
 
   on('ui.key', { component: 'Pane', requestId: 'morse' }, async ($, e, next) => {
-    if (e.ctrl || e.meta) return next(e)
+    if (e.ctrl || e.meta || passesThrough(e.key)) return next(e)
     return (await handleKey($, { key: e.key })) ? {} : next(e)
   })
 

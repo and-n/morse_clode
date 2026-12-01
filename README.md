@@ -6,14 +6,14 @@
 ┌ Morse ───────────────────────────────────────────────────────────┐
 │ ♪ Group of 2 — type what you hear: K _                           │
 │ Lesson 3: K M U R · 15 WPM · by ear · step 2/5: pairs · 88 % ·   │
-│ 2 to the next step · 4-day streak                                │
+│ 3 to the next step · 4-day streak                                │
 │ space replay · tab hints · ↑↓ speed · ←→ mode · esc chat         │
 └──────────────────────────────────────────────────────────────────┘
 ```
 
 - **Two modes** — *by ear*: a character plays, you press its key; *silent*: a character is shown, you type its code with `.` and `-`.
 - **Koch method** — start with K and M at real speed; a new character joins once you know the ones you have.
-- **Step by step, by ear** — each lesson climbs: single characters, then pairs, threes, fours and fives played as one stream (`KMMKM`). 18 of your last 20 characters right move you up a step; after fives comes a new character, and the climb starts again from singles. Silent mode has no steps: 18 of 20 open the next character. Each mode keeps its own count, so switching between them costs nothing. `/morse groups off` keeps by ear to single characters.
+- **Step by step, by ear** — each lesson climbs: single characters, then pairs, threes, fours and fives played as one stream (`KMMKM`). 18 of your last 20 characters right move you up a step; after fives comes a new character, and the climb starts again from singles. Silent mode has no steps: 18 of 20 open the next character. The ladder and the single-character practice (silent, or groups off) each keep their own count, so switching between them costs nothing. `/morse groups off` keeps by ear to single characters.
 - **Made for beginners** — a short introduction, a card for every new character (its code and sound), and a cheat strip one key away. Answers given with the cheat strip open don't count toward your progress, so you can't pass on hints alone.
 - **Stays out of your way** — never grabs the keyboard, pauses when Claude finishes or needs you, remembers your progress across sessions.
 - Letters A–Z and digits 0–9. Speed 5–30 WPM. Works with a Russian keyboard layout too (keys are read by position).
