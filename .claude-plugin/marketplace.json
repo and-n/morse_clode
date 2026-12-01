@@ -1,0 +1,11 @@
+{
+  "name": "morse-clode",
+  "owner": { "name": "and-n" },
+  "plugins": [
+    {
+      "name": "morse",
+      "source": "./plugins/morse",
+      "description": "Learn Morse code in a pane beside the chat while Claude works."
+    }
+  ]
+}
