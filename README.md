@@ -4,16 +4,15 @@
 
 ```
 ┌ Morse ───────────────────────────────────────────────────────────┐
-│ ♪ Listen… then press the character.                              │
-│ ✗ That was R: ·─·                                                │
-│ Lesson 3: K M U R · 15 WPM · by ear · 88 % · 2 to the next char… │
+│ ♪ Group of 2 — type what you hear: K _                           │
+│ Lesson 3: K M U R · 15 WPM · by ear · step 2/5: pairs · 88 % · … │
 │ space replay · tab hints · ↑↓ speed · ←→ mode · esc chat         │
 └──────────────────────────────────────────────────────────────────┘
 ```
 
 - **Two modes** — *by ear*: a character plays, you press its key; *silent*: a character is shown, you type its code with `.` and `-`.
-- **Koch method** — start with K and M at real speed; a new character unlocks once 18 of your last 20 answers are right.
-- **Koch groups, when you are ready** — `/morse groups on`, and every third exercise by ear is a group of five characters (`KMMKM`) played as one stream; each of the five counts toward the next character. Off until you turn it on.
+- **Koch method** — start with K and M at real speed; a new character joins once you know the ones you have.
+- **Step by step, by ear** — each lesson climbs: single characters, then pairs, threes, fours and fives played as one stream (`KMMKM`). 18 of your last 20 characters right move you up a step; after fives comes a new character, and the climb starts again from singles. Silent mode has no steps: 18 of 20 open the next character. `/morse groups off` keeps by ear to single characters.
 - **Made for beginners** — a short introduction, a card for every new character (its code and sound), and a cheat strip one key away. Answers given with the cheat strip open don't count toward the next character, so you can't pass on hints alone.
 - **Stays out of your way** — never grabs the keyboard, pauses when Claude finishes or needs you, remembers your progress across sessions.
 - Letters A–Z and digits 0–9. Speed 5–30 WPM. Works with a Russian keyboard layout too (keys are read by position).
@@ -76,7 +75,7 @@ You answer **in the Morse pane, not in the chat prompt**. The pane takes your ke
 3. **Meet K and M.** Each new character starts with a card that shows its code and plays it; press that character to begin.
 4. **Answer.**
    - *By ear* (the default): a character plays — press its key, e.g. `K`. No `Enter` needed. `Space` plays it again.
-   - *A group* (after `/morse groups on`, every third exercise by ear): five characters play as one stream — type all five, e.g. `KMMKM`. The fifth character checks the group; `Enter` checks it early (characters not typed count as wrong). A dropped or extra character costs only that one. A wrong group plays again, with the codes of the characters you missed.
+   - *A group* (by ear, from step 2 of each lesson): two to five characters play as one stream — type them all, e.g. `KM`. The last character checks the group; `Enter` checks it early (characters not typed count as wrong). A dropped or extra character costs only that one. A wrong group plays again, with the codes of the characters you missed.
    - *Silent* (switch with `←` / `→`): a character is shown — type its code with `.` (dot) and `-` (dash), e.g. `-.-` for K, then press `Enter`.
 5. **Stuck?** `Tab` shows the codes of the lesson's characters. Answers given with them open don't count toward the next character.
 6. **Go back to the chat** with `Esc` whenever you like. When Claude is done or waiting for you, the pane says so and stops handing out exercises; press `Enter` in the pane to keep practising.
@@ -105,7 +104,7 @@ You answer **in the Morse pane, not in the chat prompt**. The pane takes your ke
 | `/morse help` | how to practise, step by step |
 | `/morse mode ear` · `/morse mode silent` | choose the mode |
 | `/morse speed 18` | set the speed, 5–30 WPM (default 15) |
-| `/morse groups on` · `/morse groups off` | groups of five by ear, among the single characters (off by default) |
+| `/morse groups off` · `/morse groups on` | by ear, keep to single characters · climb from singles to groups of five (the default) |
 | `/morse auto off` · `/morse auto on` | stop or resume opening the pane while Claude works |
 | `/morse reset` | start the course over (asks you to confirm with `/morse reset confirm`) |
 

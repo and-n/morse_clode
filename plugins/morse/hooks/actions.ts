@@ -32,7 +32,7 @@ function emptySession(): Session {
 
 // Change the shape tag whenever `Session` changes: a value an older version stored is then
 // read as the initial value instead of being misread.
-export const sessionAtom = atom({ plugin: 'morse', key: 'session' } as const, emptySession(), { shape: 'session-5' })
+export const sessionAtom = atom({ plugin: 'morse', key: 'session' } as const, emptySession(), { shape: 'session-6' })
 
 /** The session as the pane draws it. */
 export function readSession($: Engine): Promise<Session> {
@@ -187,12 +187,13 @@ export const HELP = [
   '1. Focus the Morse pane: Ctrl+X Tab, or click it. Until then your keys go to the chat. (/morse opens it.)',
   '2. Press Enter. Each new character starts with a card: listen, then press that character.',
   '3. By ear: a character plays — press its key. Space plays it again.',
-  '   Ready for more? /morse groups on: then every third exercise by ear is a group of five played as one stream —',
-  '   type all five characters; the fifth checks them, Enter checks early.',
+  '   By ear, each lesson climbs: single characters, then pairs, threes, fours and fives. 18 of your last 20 right',
+  '   moves you up a step; after fives comes a new character. Type all the characters you heard; the last one',
+  '   checks them, Enter checks early. /morse groups off keeps to single characters.',
   '   Silent: a character is shown — type its code with . (dot) and - (dash), then Enter. Backspace erases.',
   '4. Tab shows the codes of the lesson\'s characters; answers given with it open don\'t count.',
   '5. ↑ ↓ change the speed, ← → switch between by ear and silent, Esc goes back to the chat.',
-  'A new character unlocks once 18 of your last 20 answers are right.',
+  'Silent (or with groups off), a new character unlocks once 18 of your last 20 answers are right.',
 ].join('\n')
 
 /** `/morse` and its subcommands; returns the text shown in the transcript. */
@@ -224,10 +225,10 @@ export async function runCommand($: Engine, args: string, isFullscreen: boolean)
     return `Speed: ${wpm} WPM.`
   }
   if (verb === 'groups' && (value === 'on' || value === 'off') && words.length === 2) {
-    await setPrefs($, p => ({ ...p, groups: value === 'on' }))
+    await setPrefs($, p => ({ ...p, ladder: value === 'on' }))
     return value === 'on'
-      ? 'Groups on: every third exercise by ear is a group of five characters.'
-      : 'Groups off: single characters only.'
+      ? 'Groups on: by ear, each lesson climbs from single characters to pairs, threes… up to five.'
+      : 'Groups off: by ear stays on single characters; 18 of your last 20 right open the next character.'
   }
   if (verb === 'auto' && (value === 'on' || value === 'off') && words.length === 2) {
     await setPrefs($, p => ({ ...p, autoOpen: value === 'on' }))

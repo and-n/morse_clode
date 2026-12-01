@@ -1,7 +1,7 @@
 // Draws the Morse pane from the session state. Display only: no `$` calls here.
 
 import type { Elements, RenderSurface } from 'claude-code'
-import { answersToUnlock, lessonChars, localDate, streakDays, windowAccuracy } from '../src/course'
+import { answersToUnlock, lessonChars, localDate, MAX_GROUP, streakDays, windowAccuracy } from '../src/course'
 import { codeOf } from '../src/morse'
 import { isGroup, matchedPositions } from '../src/trainer'
 import type { MorseSession } from '../types'
@@ -15,7 +15,7 @@ export const INTRO = [
   'Every character is a mix of short (·) and long (─) signals.',
   'A dash is three dots long: K = ─·─, M = ──.',
   'You learn by the Koch method: two characters first, then one at a time.',
-  'By ear: a character plays — press its key.',
+  'By ear: a character plays — press its key. Then pairs, threes… up to five: type them all.',
   'Silent: a character is shown — type its code with . and -, then Enter.',
   'Hints any time: Tab.   Press Enter to start.',
 ]
@@ -83,14 +83,17 @@ export function paneLines(session: MorseSession, today: string, isFocused: boole
   }
 
   const accuracy = windowAccuracy(progress)
-  const toNext = answersToUnlock(progress)
+  const climbing = prefs.mode === 'ear' && prefs.ladder
+  const step = progress.groupLength
+  const toNext = answersToUnlock(progress, climbing)
   lines.push({
     text: [
       `Lesson ${progress.unlocked - 1}: ${lessonChars(progress).join(' ')}`,
       `${prefs.wpm} WPM`,
-      prefs.mode === 'ear' ? (prefs.groups ? 'by ear + groups' : 'by ear') : 'silent',
+      prefs.mode === 'ear' ? 'by ear' : 'silent',
+      ...(climbing ? [`step ${step}/${MAX_GROUP}: ${stepName(step)}`] : []),
       accuracy === null ? '—' : `${Math.round(accuracy * 100)} %`,
-      toNext === 0 ? 'all characters unlocked' : `${toNext} to the next character`,
+      toNext === 0 ? 'all characters unlocked' : `${toNext} to the next ${climbing && step < MAX_GROUP ? 'step' : 'character'}`,
       `${streakDays(progress, today)}-day streak`,
     ].join(' · '),
     dim: true,
@@ -98,6 +101,8 @@ export function paneLines(session: MorseSession, today: string, isFocused: boole
   lines.push({ text: KEYS, dim: true })
   return lines
 }
+
+const stepName = (length: number) => (length === 1 ? 'singles' : length === 2 ? 'pairs' : `groups of ${length}`)
 
 /** A scored group: ✓, or ✗ with what was typed and the code of every character missed. */
 function groupFeedback(f: { expected: string; typed: string; hinted: boolean }): Line[] {

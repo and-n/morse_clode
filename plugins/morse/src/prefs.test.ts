@@ -15,8 +15,15 @@ test('corrupt or foreign stored values fall back or clamp', () => {
     .toEqual({ K: { ear: { correct: 3, wrong: 0, hinted: 0 }, silent: { correct: 0, wrong: 0, hinted: 0 } } })
 })
 
-test('groups: off when stored prefs predate them, kept when set', () => {
-  expect(loadPrefs({ v: 1, mode: 'ear' }).groups).toBe(false)
-  expect(loadPrefs({ v: 1, groups: true }).groups).toBe(true)
-  expect(loadPrefs({ v: 1, groups: 'yes' }).groups).toBe(false)
+test('the ladder is on unless turned off; the old opt-in "groups" pref is ignored', () => {
+  expect(loadPrefs({ v: 1, mode: 'ear' }).ladder).toBe(true)
+  expect(loadPrefs({ v: 1, groups: false }).ladder).toBe(true)
+  expect(loadPrefs({ v: 1, ladder: false }).ladder).toBe(false)
+  expect(loadPrefs({ v: 1, ladder: 'no' }).ladder).toBe(true)
+})
+test('the group length is stored with the progress: 1 when absent, clamped to 1–5', () => {
+  expect(loadProgress({ v: 1 }).groupLength).toBe(1)
+  expect(loadProgress({ v: 1, groupLength: 3 }).groupLength).toBe(3)
+  expect(loadProgress({ v: 1, groupLength: 9 }).groupLength).toBe(5)
+  expect(loadProgress({ v: 1, groupLength: 0 }).groupLength).toBe(1)
 })

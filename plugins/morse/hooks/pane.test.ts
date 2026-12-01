@@ -58,13 +58,18 @@ test('a group answer: right; wrong with the missed codes; hinted', () => {
   expect(text('KMMKM', true)).toContain("✓ KMMKM hinted — doesn't count toward the next character")
 })
 
-test('the introduction keeps to single characters', () => {
-  expect(INTRO.join('\n')).not.toMatch(/group/)
+test('the introduction tells about the ladder', () => {
+  expect(INTRO.join('\n')).toMatch(/pairs/)
 })
 
-test('the footer says when groups are on', () => {
+test('the footer shows the step by ear on the ladder', () => {
   const s = session({})
-  const footer = (groups: boolean) => paneLines({ ...s, prefs: { ...s.prefs, groups } }, '2026-12-01', true).map(l => l.text).join('\n')
-  expect(footer(true)).toMatch(/by ear \+ groups/)
-  expect(footer(false)).not.toMatch(/groups/)
+  const footer = (groupLength: number, prefs: Partial<typeof s.prefs> = {}) => paneLines(
+    { ...s, prefs: { ...s.prefs, ...prefs }, progress: { ...s.progress, groupLength } }, '2026-12-01', true,
+  ).map(l => l.text).join('\n')
+  expect(footer(1)).toMatch(/step 1\/5: singles · — · 20 to the next step/)
+  expect(footer(2)).toMatch(/step 2\/5: pairs/)
+  expect(footer(5)).toMatch(/step 5\/5: groups of 5 · — · 20 to the next character/)
+  expect(footer(2, { mode: 'silent' })).not.toMatch(/step/)
+  expect(footer(2, { ladder: false })).not.toMatch(/step/)
 })

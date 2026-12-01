@@ -1,6 +1,6 @@
 // Reading and writing the store, tolerant of corrupt or foreign values.
 
-import { newProgress, WINDOW, type Progress, type Tally } from './course'
+import { MAX_GROUP, newProgress, WINDOW, type Progress, type Tally } from './course'
 import { KOCH_ORDER } from './morse'
 import { DEFAULT_PREFS, MAX_WPM, MIN_WPM, type Prefs } from './trainer'
 
@@ -22,7 +22,8 @@ export function loadPrefs(raw: unknown): Prefs {
     wpm: clampInt(raw.wpm, MIN_WPM, MAX_WPM, DEFAULT_PREFS.wpm),
     autoOpen: typeof raw.autoOpen === 'boolean' ? raw.autoOpen : DEFAULT_PREFS.autoOpen,
     introSeen: typeof raw.introSeen === 'boolean' ? raw.introSeen : DEFAULT_PREFS.introSeen,
-    groups: typeof raw.groups === 'boolean' ? raw.groups : DEFAULT_PREFS.groups,
+    // `ladder`, not the earlier opt-in `groups`, which stays ignored.
+    ladder: typeof raw.ladder === 'boolean' ? raw.ladder : DEFAULT_PREFS.ladder,
   }
 }
 
@@ -44,6 +45,7 @@ export function loadProgress(raw: unknown): Progress {
     window,
     stats: loadStats(raw.stats),
     practiceDays,
+    groupLength: clampInt(raw.groupLength, 1, MAX_GROUP, 1),
   }
 }
 

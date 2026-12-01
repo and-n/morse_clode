@@ -88,7 +88,7 @@ test('Enter always advances a finished exercise (lost timer after a reload)', ()
   expect(s.state.awaitingNext).toBe(false); expect(s.state.feedback).toBe(null)
 })
 test('an unlock shows the new character card next', () => {
-  const nearly = withProgress(exerciseOn('K'), { window: Array(19).fill('correct') })
+  const nearly = withProgress(exerciseOn('K'), { window: Array(19).fill('correct'), groupLength: 5 })
   const s = press(nearly, 'k', 'return')
   expect(s.progress.unlocked).toBe(3); expect(s.state.card).toBe('U')
 })
@@ -133,27 +133,34 @@ test('the timer advances only while the pane has the focus', () => {
 // Koch groups.
 const lower = (text: string) => [...text].map(c => c.toLowerCase())
 
-test('two singles, then a group, played whole', () => {
-  let s = press(withState(exerciseOn('K', 'ear', { groups: true }), { sinceGroup: 2 }), 'k', 'return')
-  const group = s.state.target ?? ''
-  expect(group.length).toBe(5)
-  expect(s.effects).toContainEqual({ type: 'play', text: group })
-  expect(s.state.sinceGroup).toBe(0)
-  s = press(s, ...lower(group), 'return')
-  expect(s.state.target?.length).toBe(1); expect(s.state.sinceGroup).toBe(1)
-  s = press(s, ...lower(s.state.target ?? ''), 'return')
-  expect(s.state.target?.length).toBe(1); expect(s.state.sinceGroup).toBe(2)
-  s = press(s, ...lower(s.state.target ?? ''), 'return')
-  expect(s.state.target?.length).toBe(5)
+test('by ear, every exercise is as long as the step: pairs at step 2, played whole', () => {
+  let s = press(withProgress(exerciseOn('K'), { groupLength: 2 }), 'k', 'return')
+  const pair = s.state.target ?? ''
+  expect(pair.length).toBe(2)
+  expect(s.effects).toContainEqual({ type: 'play', text: pair })
+  s = press(s, ...lower(pair), 'return')
+  expect(s.state.target?.length).toBe(2)
+  expect(press(exerciseOn('K'), 'k', 'return').state.target?.length).toBe(1)   // step 1: singles
 })
 test('silent mode never brings a group', () => {
-  const s = press(withState(exerciseOn('R', 'silent', { groups: true }), { sinceGroup: 2 }), '.', '-', '.', 'return', 'return')
+  const s = press(withProgress(exerciseOn('R', 'silent'), { groupLength: 3 }), '.', '-', '.', 'return', 'return')
   expect(s.state.target?.length).toBe(1)
 })
-test('the exercise after a card is a single', () => {
-  const onCard = withProgress(withState(exerciseOn(null), { screen: 'card', card: 'M', sinceGroup: 2 }), { introduced: 1 })
-  const s = press(onCard, 'm')
-  expect(s.state.screen).toBe('exercise'); expect(s.state.target?.length).toBe(1)
+test('groups off keeps by ear to single characters, and 18 of 20 open a new character', () => {
+  const off = withProgress(exerciseOn('K', 'ear', { ladder: false }), { groupLength: 3 })
+  expect(press(off, 'k', 'return').state.target?.length).toBe(1)
+  const s = press(withProgress(off, { window: Array(19).fill('correct') }), 'k', 'return')
+  expect(s.progress.unlocked).toBe(3); expect(s.state.card).toBe('U')
+})
+test('by ear, 18 of 20 singles move up to pairs, not to a new character', () => {
+  const s = press(withProgress(exerciseOn('K'), { window: Array(19).fill('correct') }), 'k', 'return')
+  expect(s.progress.unlocked).toBe(2); expect(s.progress.groupLength).toBe(2)
+  expect(s.state.screen).toBe('exercise'); expect(s.state.target?.length).toBe(2)
+})
+test('stepping up mid-group: the rest goes to the fresh window, the next exercise is one longer', () => {
+  const s = press(withProgress(exerciseOn('KM'), { groupLength: 2, window: Array(19).fill('correct') }), 'k', 'm')
+  expect(s.progress.groupLength).toBe(3); expect(s.progress.window).toEqual(['correct'])
+  expect(press(s, 'return').state.target?.length).toBe(3)
 })
 test('a group: letters fill in, backspace erases, the fifth submits', () => {
   const typing = press(exerciseOn('KMMKM'), 'k', 'm', 'k', 'backspace', 'm')
@@ -199,7 +206,7 @@ test('a group on screen in silent mode is still answered by letters', () => {
   expect(s.effects.some(e => e.type === 'play')).toBe(false)
 })
 test('an unlock mid-group: the rest goes to the fresh window, the card comes next', () => {
-  const nearly = withProgress(exerciseOn('KMMKM'), { window: Array(17).fill('correct') })
+  const nearly = withProgress(exerciseOn('KMMKM'), { window: Array(17).fill('correct'), groupLength: 5 })
   const s = press(nearly, 'k', 'm', 'm', 'k', 'm')
   expect(s.progress.unlocked).toBe(3); expect(s.progress.window).toEqual(['correct', 'correct'])
   expect(press(s, 'return').state.card).toBe('U')
@@ -264,11 +271,6 @@ test('no "OK" over a clip that is still playing', () => {
   expect(claudeChanged(answered.state, 'idle', true, ctxOf(answered), false).effects).toContainEqual({ type: 'play', text: 'OK' })
 })
 
-test('groups are off unless turned on: by ear stays single, as in silent mode', () => {
-  expect(DEFAULT_PREFS.groups).toBe(false)
-  let s = withState(exerciseOn('K'), { sinceGroup: 2 })
-  for (let i = 0; i < 6; i++) {
-    s = press(s, ...lower(s.state.target ?? ''), 'return')
-    expect(s.state.target?.length).toBe(1)
-  }
+test('the ladder is on by default and starts with single characters', () => {
+  expect(DEFAULT_PREFS.ladder).toBe(true); expect(newProgress().groupLength).toBe(1)
 })

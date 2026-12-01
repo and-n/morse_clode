@@ -6,19 +6,14 @@ import { nextChar, nextGroup } from './generator'
 import { normalizeKey } from './layout'
 import { codeOf, KOCH_ORDER, segments } from './morse'
 
-/** `groups`: by ear, Koch groups of five come in among the single characters (off until turned on). */
-export type Prefs = { mode: Mode; wpm: number; autoOpen: boolean; introSeen: boolean; groups: boolean }
-export const DEFAULT_PREFS: Prefs = { mode: 'ear', wpm: 15, autoOpen: true, introSeen: false, groups: false }
+/** `ladder`: by ear, each lesson climbs from single characters to groups of five (`/morse groups`). */
+export type Prefs = { mode: Mode; wpm: number; autoOpen: boolean; introSeen: boolean; ladder: boolean }
+export const DEFAULT_PREFS: Prefs = { mode: 'ear', wpm: 15, autoOpen: true, introSeen: false, ladder: true }
 export const MIN_WPM = 5
 export const MAX_WPM = 30
 export const NOTICE_LAYOUT = 'Switch the keyboard layout to EN'
 export const NOTICE_NO_SOUND = 'Sound unavailable — silent mode'
 const MAX_CODE_LENGTH = 6
-/** A Koch group: this many characters, played as one clip and typed letter by letter. */
-export const GROUP_LENGTH = 5
-/** With groups on, every third exercise by ear is a group (two singles, then a group). */
-export const GROUP_EVERY = 3
-
 /** Whether an exercise's target is a group rather than one character. */
 export const isGroup = (target: string | null): boolean => target !== null && target.length > 1
 
@@ -39,8 +34,6 @@ export type TrainerState = {
   target: string | null
   /** The code typed so far in silent mode; the letters typed so far in a group. */
   typed: string
-  /** Single exercises since the last group or card. */
-  sinceGroup: number
   /** Counts the screens shown, so a timer set for one exercise never moves a later one on. */
   exercise: number
   /** When the answered exercise is due to move on (engine clock, ms); `null` before an answer. */
@@ -76,7 +69,6 @@ export function initialState(prefs: Prefs, progress: Progress): TrainerState {
     card: needsCard ? KOCH_ORDER.charAt(progress.introduced) : null,
     target: null,
     typed: '',
-    sinceGroup: 0,
     exercise: 0,
     nextAt: null,
     hintOpen: false,
@@ -95,6 +87,8 @@ const step = (state: TrainerState, ctx: Ctx, effects: Effect[] = [], handled = t
   ({ state, prefs: ctx.prefs, progress: ctx.progress, effects, handled })
 
 const canPlay = (s: TrainerState, prefs: Prefs) => prefs.mode === 'ear' && s.soundAvailable
+/** Answers climb the group ladder only by ear, with sound, and with groups on. */
+const onLadder = (s: TrainerState, prefs: Prefs) => prefs.ladder && canPlay(s, prefs)
 
 export function pressKey(s: TrainerState, input: { key: string }, ctx: Ctx): Step {
   const key = input.key
@@ -186,7 +180,7 @@ function answer(s: TrainerState, ctx: Ctx, correct: boolean, answered: string): 
   const mode = ctx.prefs.mode
   const hinted = s.hintOpen || s.hintUsed
   const outcome: Outcome = hinted ? 'hinted' : correct ? 'correct' : 'wrong'
-  const { progress } = recordAnswer(ctx.progress, target, mode, outcome, ctx.today)
+  const { progress } = recordAnswer(ctx.progress, target, mode, outcome, ctx.today, onLadder(s, ctx.prefs))
   const feedback: Feedback = hinted
     ? { kind: 'hinted', correct }
     : correct ? { kind: 'correct' } : { kind: 'wrong', expected: target, answered }
@@ -244,7 +238,7 @@ function answerGroup(s: TrainerState, ctx: Ctx, typed: string): Step {
   for (const [i, char] of [...expected].entries()) {
     const correct = matched[i] ?? false
     const outcome: Outcome = hinted ? 'hinted' : correct ? 'correct' : 'wrong'
-    progress = recordAnswer(progress, char, 'ear', outcome, ctx.today).progress
+    progress = recordAnswer(progress, char, 'ear', outcome, ctx.today, onLadder(s, ctx.prefs)).progress
     effects.push({ type: 'saveAnswer', char, mode: 'ear', outcome })
   }
   const replayMs = !allRight && canPlay(s, ctx.prefs) ? clipMs(expected, ctx.prefs.wpm) : 0
@@ -286,15 +280,14 @@ export function advance(s: TrainerState, ctx: Ctx): Step {
   if (p.introduced < p.unlocked) {
     const card = KOCH_ORDER.charAt(p.introduced)
     const effects: Effect[] = canPlay(s, ctx.prefs) ? [{ type: 'play', text: `${card} ${card} ${card}` }] : []
-    return step({ ...cleared, screen: 'card', card, target: null, sinceGroup: 0 }, ctx, effects)
+    return step({ ...cleared, screen: 'card', card, target: null }, ctx, effects)
   }
-  // With groups on, by ear, after two singles comes a group; never straight after a card.
-  const group = ctx.prefs.groups && s.screen === 'exercise' && canPlay(s, ctx.prefs) && s.sinceGroup >= GROUP_EVERY - 1
-  const target = group ? nextGroup(p, s.recent, ctx.random, GROUP_LENGTH) : nextChar(p, s.recent, ctx.random)
+  // On the ladder, every exercise is as long as the lesson's step; otherwise a single character.
+  const length = onLadder(s, ctx.prefs) ? p.groupLength : 1
+  const target = length > 1 ? nextGroup(p, s.recent, ctx.random, length) : nextChar(p, s.recent, ctx.random)
   const recent = [...s.recent, ...target].slice(-2)
-  const sinceGroup = group ? 0 : s.sinceGroup + 1
   const effects: Effect[] = canPlay(s, ctx.prefs) ? [{ type: 'play', text: target }] : []
-  return step({ ...cleared, screen: 'exercise', card: null, target, recent, sinceGroup }, ctx, effects)
+  return step({ ...cleared, screen: 'exercise', card: null, target, recent }, ctx, effects)
 }
 
 /**
@@ -345,7 +338,7 @@ export function setMode(s: TrainerState, ctx: Ctx, mode: Mode): Step {
   if (mode === 'ear' && !s.soundAvailable) return step({ ...s, notice: NOTICE_NO_SOUND }, ctx)
   const changed = { ...ctx, prefs: { ...ctx.prefs, mode } }
   if (mode === 'silent' && isGroup(s.target) && !s.awaitingNext) {
-    const fresh = advance({ ...s, sinceGroup: 0 }, changed)
+    const fresh = advance(s, changed)
     return { ...fresh, effects: [{ type: 'savePrefs' }, ...fresh.effects] }
   }
   // An answered exercise keeps what was typed on screen until the next one.

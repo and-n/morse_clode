@@ -35,3 +35,25 @@ test('answers to unlock and streaks', () => {
   expect(streakDays(days(['2026-11-28']), DAY)).toBe(0)
   expect(run(newProgress(), ['correct']).p.practiceDays).toEqual([DAY])
 })
+
+// The group ladder.
+const nearly = (patch: Partial<Progress> = {}): Progress => ({ ...newProgress(), window: n('correct', 19) as ('correct' | 'wrong')[], ...patch })
+test('on the ladder, 18 of 20 raise the group length; after fives, a new character and singles again', () => {
+  let r = recordAnswer(nearly(), 'K', 'ear', 'correct', DAY, true)
+  expect(r.progress.groupLength).toBe(2); expect(r.progress.unlocked).toBe(2)
+  expect(r.progress.window).toEqual([]); expect(r.unlocked).toBe(undefined)
+  r = recordAnswer(nearly({ groupLength: 5 }), 'K', 'ear', 'correct', DAY, true)
+  expect(r.progress.unlocked).toBe(3); expect(r.progress.groupLength).toBe(1); expect(r.unlocked).toBe('U')
+})
+test('off the ladder (silent, or groups off), 18 of 20 open a new character and reset the length', () => {
+  const r = recordAnswer(nearly({ groupLength: 3 }), 'K', 'silent', 'correct', DAY, false)
+  expect(r.progress.unlocked).toBe(3); expect(r.progress.groupLength).toBe(1); expect(r.unlocked).toBe('U')
+})
+test('with every character unlocked, the ladder still climbs to fives and stays there', () => {
+  expect(recordAnswer(nearly({ unlocked: 36, groupLength: 2 }), 'K', 'ear', 'correct', DAY, true).progress.groupLength).toBe(3)
+  const top = recordAnswer(nearly({ unlocked: 36, groupLength: 5 }), 'K', 'ear', 'correct', DAY, true).progress
+  expect(top.groupLength).toBe(5); expect(top.unlocked).toBe(36)
+  expect(answersToUnlock({ ...newProgress(), unlocked: 36, groupLength: 2 }, true)).toBe(20)
+  expect(answersToUnlock({ ...newProgress(), unlocked: 36, groupLength: 5 }, true)).toBe(0)
+  expect(answersToUnlock({ ...newProgress(), unlocked: 36, groupLength: 2 }, false)).toBe(0)
+})

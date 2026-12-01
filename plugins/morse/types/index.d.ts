@@ -10,16 +10,16 @@ export type MorseProgress = {
   window: ('correct' | 'wrong')[]
   stats: Record<string, { ear: MorseTally; silent: MorseTally }>
   practiceDays: string[]
+  groupLength: number
 }
 
-export type MorsePrefs = { mode: MorseMode; wpm: number; autoOpen: boolean; introSeen: boolean; groups: boolean }
+export type MorsePrefs = { mode: MorseMode; wpm: number; autoOpen: boolean; introSeen: boolean; ladder: boolean }
 
 export type MorseTrainer = {
   screen: 'intro' | 'card' | 'exercise'
   card: string | null
   target: string | null
   typed: string
-  sinceGroup: number
   exercise: number
   nextAt: number | null
   hintOpen: boolean
