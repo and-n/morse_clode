@@ -8,7 +8,7 @@ import {
   loadPrefs, loadProgress, PREFS_KEY, PROGRESS_KEY, savePrefsValue, saveProgressValue,
 } from '../src/prefs'
 import {
-  autoAdvance, claudeChanged, DEFAULT_PREFS, initialState, MAX_WPM, MIN_WPM, pressKey,
+  autoAdvance, claudeChanged, DEFAULT_PREFS, initialState, MAX_WPM, MIN_WPM, NOTICE_NO_SOUND, pressKey,
   type Ctx, type Step,
 } from '../src/trainer'
 import { wavBase64 } from '../src/wav'
@@ -33,6 +33,11 @@ function emptySession(): Session {
 // Change the shape tag whenever `Session` changes: a value an older version stored is then
 // read as the initial value instead of being misread.
 export const sessionAtom = atom({ plugin: 'morse', key: 'session' } as const, emptySession(), { shape: 'session-1' })
+
+/** The session as the pane draws it. */
+export function readSession($: Engine): Promise<Session> {
+  return read($, sessionAtom)
+}
 
 /** Reads prefs and progress from the store and starts the trainer. */
 export async function loadSession($: Engine): Promise<void> {
@@ -97,7 +102,58 @@ export async function applyStep($: Engine, step: Step): Promise<void> {
 }
 
 function play($: Engine, text: string, wpm: number): void {
-  $.audio.play({ base64: wavBase64(text, wpm), mime: 'audio/wav' }).catch(() => {})
+  $.audio.play({ base64: wavBase64(text, wpm), mime: 'audio/wav' })
+    .catch(() => soundUnavailable($))
+    .catch(() => {}) // the session may be gone by the time a clip fails
+}
+
+/** No player (not macOS, or `afplay` failed): fall back to silent mode and say so. */
+export async function soundUnavailable($: Engine): Promise<void> {
+  const next = await update($, sessionAtom, s => ({
+    ...s,
+    prefs: { ...s.prefs, mode: 'silent' as const },
+    trainer: { ...s.trainer, soundAvailable: false, notice: NOTICE_NO_SOUND },
+  }))
+  await $.store.set(PREFS_KEY, savePrefsValue(next.prefs))
+}
+
+export const STATUS_HINT = 'Morse: /morse'
+
+/**
+ * Claude's session status changed: update the trainer, and while Claude is busy either open the
+ * pane (fullscreen only, never with focus, unless the person closed it this session or turned
+ * auto-open off) or show how to open it in the status line.
+ */
+export async function followClaude(
+  $: Engine, status: 'busy' | 'waiting' | 'idle', isFullscreen: boolean | undefined,
+): Promise<void> {
+  const mine = (await $.ui.panes()).find(p => p.id === PANE_ID)
+  let session = await read($, sessionAtom)
+  if (session.paneOpen && !mine) {
+    // We never close the pane ourselves, so it was closed by the person.
+    session = await update($, sessionAtom, s => ({ ...s, paneOpen: false, autoOpenThisSession: false }))
+  }
+  await handleClaude($, status, mine?.isFocused ?? false)
+
+  if (status !== 'busy' || mine?.isPlaced) {
+    $.ui.status(undefined)
+    return
+  }
+  if (!session.prefs.autoOpen) return
+  if (!mine && isFullscreen === true && session.autoOpenThisSession) {
+    const opened = await $.ui.open({ id: PANE_ID, title: PANE_TITLE })
+    await update($, sessionAtom, s => ({ ...s, paneOpen: true }))
+    if (opened.isPlaced) {
+      $.ui.status(undefined)
+      return
+    }
+  }
+  $.ui.status(STATUS_HINT)
+}
+
+/** The person closed the pane: no more auto-open in this session. */
+export async function closedByPerson($: Engine): Promise<void> {
+  await update($, sessionAtom, s => ({ ...s, paneOpen: false, autoOpenThisSession: false }))
 }
 
 async function setPrefs($: Engine, change: (p: Session['prefs']) => Session['prefs']): Promise<Session> {
