@@ -1,0 +1,94 @@
+import { expect, test } from 'claude-code/testing'
+import { newProgress, type Mode, type Progress } from './course'
+import {
+  autoAdvance, claudeChanged, DEFAULT_PREFS, initialState, pressKey,
+  type ClaudeStatus, type Ctx, type Prefs, type Step,
+} from './trainer'
+
+const lcg = (seed: number) => () => ((seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296)
+const ctxOf = (step: Step): Ctx => ({ prefs: step.prefs, progress: step.progress, today: '2026-12-01', random: lcg(7) })
+const start = (): Step => {
+  const prefs = DEFAULT_PREFS, progress = newProgress()
+  return { state: initialState(prefs, progress), prefs, progress, effects: [], handled: true }
+}
+const exerciseOn = (target: string | null, mode: Mode = 'ear', prefs: Partial<Prefs> = {}, claude: ClaudeStatus = 'unknown'): Step => {
+  const p: Prefs = { ...DEFAULT_PREFS, introSeen: true, mode, ...prefs }
+  const progress: Progress = { ...newProgress(), introduced: 2 }
+  const state = { ...initialState(p, progress), screen: 'exercise' as const, target, claude }
+  return { state, prefs: p, progress, effects: [], handled: true }
+}
+const withProgress = (step: Step, patch: Partial<Progress>): Step => ({ ...step, progress: { ...step.progress, ...patch } })
+const press = (step: Step, ...keys: string[]): Step => {
+  let s = step
+  for (const key of keys) s = pressKey(s.state, { key }, ctxOf(s))
+  return s
+}
+
+test('first run: intro → card K (played three times) → card M → exercise', () => {
+  let s = press(start(), 'return')
+  expect(s.prefs.introSeen).toBe(true); expect(s.state.card).toBe('K')
+  expect(s.effects).toContainEqual({ type: 'play', text: 'K K K' })
+  s = press(s, 'л')                       // Russian layout, K position
+  expect(s.state.card).toBe('M')
+  s = press(s, 'm')
+  expect(s.state.screen).toBe('exercise'); expect(s.state.target !== null).toBe(true)
+  expect(s.progress.introduced).toBe(2)
+})
+test('by ear: correct answer → ✓, saved, auto-advance in 400 ms', () => {
+  const s = press(exerciseOn('K'), 'k')
+  expect(s.state.feedback).toEqual({ kind: 'correct' })
+  expect(s.effects).toContainEqual({ type: 'saveAnswer', char: 'K', mode: 'ear', outcome: 'correct' })
+  expect(s.effects).toContainEqual({ type: 'scheduleNext', ms: 400 })
+})
+test('by ear: wrong answer shows the right code and replays it', () => {
+  const s = press(exerciseOn('K'), 'm')
+  expect(s.state.feedback).toEqual({ kind: 'wrong', expected: 'K', answered: 'M' })
+  expect(s.effects).toContainEqual({ type: 'play', text: 'K' })
+  expect(s.effects).toContainEqual({ type: 'scheduleNext', ms: 1500 })
+})
+test('the cheat strip makes an answer hinted', () => {
+  const s = press(exerciseOn('K'), 'tab', 'k')
+  expect(s.state.feedback).toEqual({ kind: 'hinted', correct: true })
+  expect(s.progress.window).toEqual([])
+})
+test('silent: type the code, backspace, Enter; ю is a dot', () => {
+  const s = press(exerciseOn('R', 'silent'), '.', '-', '-', 'backspace', 'ю', 'return')
+  expect(s.state.feedback).toEqual({ kind: 'correct' })
+  expect(press(exerciseOn('R', 'silent'), 'return').effects).toEqual([])   // empty code is not an answer
+})
+test('speed and mode keys, clamped', () => {
+  expect(press(exerciseOn('K'), 'up').prefs.wpm).toBe(16)
+  expect(press(exerciseOn('K', 'ear', { wpm: 30 }), 'up').prefs.wpm).toBe(30)
+  expect(press(exerciseOn('K', 'ear', { wpm: 5 }), '[').prefs.wpm).toBe(5)
+  expect(press(exerciseOn('K'), 'right').prefs.mode).toBe('silent')
+  const mute = press({ ...exerciseOn('K', 'silent'), state: { ...exerciseOn('K', 'silent').state, soundAvailable: false } }, 'left')
+  expect(mute.prefs.mode).toBe('silent'); expect(mute.state.notice).toBe('Sound unavailable — silent mode')
+})
+test('unmappable key → layout notice, nothing recorded; escape is not taken', () => {
+  const s = press(exerciseOn('K'), 'ё')
+  expect(s.state.notice).toBe('Switch the keyboard layout to EN'); expect(s.effects).toEqual([])
+  expect(press(exerciseOn('K'), 'escape').handled).toBe(false)
+})
+test('Claude done: pause, OK only when focused, no auto-advance until Enter', () => {
+  const answered = press(exerciseOn('K', 'ear', {}, 'busy'), 'k')
+  const done = claudeChanged(answered.state, 'idle', true, ctxOf(answered))
+  expect(done.state.claude).toBe('done'); expect(done.state.pausedByClaude).toBe(true)
+  expect(done.effects).toContainEqual({ type: 'play', text: 'OK' })
+  expect(claudeChanged(answered.state, 'idle', false, ctxOf(answered)).effects).toEqual([])
+  expect(autoAdvance(done.state, ctxOf(done)).state.awaitingNext).toBe(true)
+  expect(press(done, 'return').state.awaitingNext).toBe(false)
+})
+test('Enter starts the first exercise when the pane opens on an empty screen', () => {
+  const s = press(exerciseOn(null), 'return')
+  expect(s.state.target !== null).toBe(true)
+})
+test('Enter always advances a finished exercise (lost timer after a reload)', () => {
+  const s = press(exerciseOn('K'), 'k', 'return')
+  expect(s.state.awaitingNext).toBe(false); expect(s.state.feedback).toBe(null)
+})
+test('an unlock shows the new character card next', () => {
+  const nearly = withProgress(exerciseOn('K'), { window: Array(19).fill('correct') })
+  const s = press(nearly, 'k', 'return')
+  expect(s.progress.unlocked).toBe(3); expect(s.state.card).toBe('U')
+})
+
