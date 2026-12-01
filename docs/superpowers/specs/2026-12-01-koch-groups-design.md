@@ -18,6 +18,9 @@ trying the plugin live; groups count toward the next character.
 
 - Groups of five characters (approach 2).
 - A group's characters count toward unlocking the next character.
+- Revised after trying it: groups came too soon for a beginner. By ear stays single characters, as
+  in silent mode, until the person turns groups on with `/morse groups on` (off by default; the
+  pane's footer shows "by ear + groups" while on).
 
 ## Design (builder's calls, the author may change them)
 
@@ -26,7 +29,7 @@ trying the plugin live; groups count toward the next character.
   at the set speed with normal letter gaps (3 units).
 - **Where.** By ear only. Silent mode keeps single characters: typing five codes needs a letter
   separator, and Space is replay.
-- **How often.** Every third exercise is a group, from the first lesson. The exercise after a new
+- **How often.** With groups on, every third exercise by ear is a group, from any lesson. The exercise after a new
   character's card stays a single character.
 - **Input.** Type the letters you heard; the pane shows them as you go (`K M _ _ _`). Backspace
   erases. The fifth letter submits; Enter submits early, missing letters count as wrong. Space

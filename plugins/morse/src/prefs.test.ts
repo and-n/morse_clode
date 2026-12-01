@@ -14,3 +14,9 @@ test('corrupt or foreign stored values fall back or clamp', () => {
   expect(loadProgress({ v: 1, stats: { K: { ear: { correct: 3, wrong: -1, hinted: 'x' } }, '%': {} } }).stats)
     .toEqual({ K: { ear: { correct: 3, wrong: 0, hinted: 0 }, silent: { correct: 0, wrong: 0, hinted: 0 } } })
 })
+
+test('groups: off when stored prefs predate them, kept when set', () => {
+  expect(loadPrefs({ v: 1, mode: 'ear' }).groups).toBe(false)
+  expect(loadPrefs({ v: 1, groups: true }).groups).toBe(true)
+  expect(loadPrefs({ v: 1, groups: 'yes' }).groups).toBe(false)
+})

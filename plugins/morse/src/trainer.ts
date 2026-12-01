@@ -6,8 +6,9 @@ import { nextChar, nextGroup } from './generator'
 import { normalizeKey } from './layout'
 import { codeOf, KOCH_ORDER, segments } from './morse'
 
-export type Prefs = { mode: Mode; wpm: number; autoOpen: boolean; introSeen: boolean }
-export const DEFAULT_PREFS: Prefs = { mode: 'ear', wpm: 15, autoOpen: true, introSeen: false }
+/** `groups`: by ear, Koch groups of five come in among the single characters (off until turned on). */
+export type Prefs = { mode: Mode; wpm: number; autoOpen: boolean; introSeen: boolean; groups: boolean }
+export const DEFAULT_PREFS: Prefs = { mode: 'ear', wpm: 15, autoOpen: true, introSeen: false, groups: false }
 export const MIN_WPM = 5
 export const MAX_WPM = 30
 export const NOTICE_LAYOUT = 'Switch the keyboard layout to EN'
@@ -15,7 +16,7 @@ export const NOTICE_NO_SOUND = 'Sound unavailable — silent mode'
 const MAX_CODE_LENGTH = 6
 /** A Koch group: this many characters, played as one clip and typed letter by letter. */
 export const GROUP_LENGTH = 5
-/** By ear, every third exercise is a group (two singles, then a group). */
+/** With groups on, every third exercise by ear is a group (two singles, then a group). */
 export const GROUP_EVERY = 3
 
 /** Whether an exercise's target is a group rather than one character. */
@@ -287,8 +288,8 @@ export function advance(s: TrainerState, ctx: Ctx): Step {
     const effects: Effect[] = canPlay(s, ctx.prefs) ? [{ type: 'play', text: `${card} ${card} ${card}` }] : []
     return step({ ...cleared, screen: 'card', card, target: null, sinceGroup: 0 }, ctx, effects)
   }
-  // By ear, after two singles comes a group; never straight after a card.
-  const group = s.screen === 'exercise' && canPlay(s, ctx.prefs) && s.sinceGroup >= GROUP_EVERY - 1
+  // With groups on, by ear, after two singles comes a group; never straight after a card.
+  const group = ctx.prefs.groups && s.screen === 'exercise' && canPlay(s, ctx.prefs) && s.sinceGroup >= GROUP_EVERY - 1
   const target = group ? nextGroup(p, s.recent, ctx.random, GROUP_LENGTH) : nextChar(p, s.recent, ctx.random)
   const recent = [...s.recent, ...target].slice(-2)
   const sinceGroup = group ? 0 : s.sinceGroup + 1

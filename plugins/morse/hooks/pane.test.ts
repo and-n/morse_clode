@@ -58,6 +58,13 @@ test('a group answer: right; wrong with the missed codes; hinted', () => {
   expect(text('KMMKM', true)).toContain("✓ KMMKM hinted — doesn't count toward the next character")
 })
 
-test('the introduction tells about the group of five', () => {
-  expect(INTRO.join('\n')).toMatch(/group of five/)
+test('the introduction keeps to single characters', () => {
+  expect(INTRO.join('\n')).not.toMatch(/group/)
+})
+
+test('the footer says when groups are on', () => {
+  const s = session({})
+  const footer = (groups: boolean) => paneLines({ ...s, prefs: { ...s.prefs, groups } }, '2026-12-01', true).map(l => l.text).join('\n')
+  expect(footer(true)).toMatch(/by ear \+ groups/)
+  expect(footer(false)).not.toMatch(/groups/)
 })

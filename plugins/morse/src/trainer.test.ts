@@ -134,7 +134,7 @@ test('the timer advances only while the pane has the focus', () => {
 const lower = (text: string) => [...text].map(c => c.toLowerCase())
 
 test('two singles, then a group, played whole', () => {
-  let s = press(withState(exerciseOn('K'), { sinceGroup: 2 }), 'k', 'return')
+  let s = press(withState(exerciseOn('K', 'ear', { groups: true }), { sinceGroup: 2 }), 'k', 'return')
   const group = s.state.target ?? ''
   expect(group.length).toBe(5)
   expect(s.effects).toContainEqual({ type: 'play', text: group })
@@ -147,7 +147,7 @@ test('two singles, then a group, played whole', () => {
   expect(s.state.target?.length).toBe(5)
 })
 test('silent mode never brings a group', () => {
-  const s = press(withState(exerciseOn('R', 'silent'), { sinceGroup: 2 }), '.', '-', '.', 'return', 'return')
+  const s = press(withState(exerciseOn('R', 'silent', { groups: true }), { sinceGroup: 2 }), '.', '-', '.', 'return', 'return')
   expect(s.state.target?.length).toBe(1)
 })
 test('the exercise after a card is a single', () => {
@@ -262,4 +262,13 @@ test('no "OK" over a clip that is still playing', () => {
   const done = claudeChanged(answered.state, 'idle', true, ctxOf(answered), true)
   expect(done.effects).toEqual([]); expect(done.state.pausedByClaude).toBe(true)
   expect(claudeChanged(answered.state, 'idle', true, ctxOf(answered), false).effects).toContainEqual({ type: 'play', text: 'OK' })
+})
+
+test('groups are off unless turned on: by ear stays single, as in silent mode', () => {
+  expect(DEFAULT_PREFS.groups).toBe(false)
+  let s = withState(exerciseOn('K'), { sinceGroup: 2 })
+  for (let i = 0; i < 6; i++) {
+    s = press(s, ...lower(s.state.target ?? ''), 'return')
+    expect(s.state.target?.length).toBe(1)
+  }
 })

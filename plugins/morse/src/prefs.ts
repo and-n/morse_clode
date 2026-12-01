@@ -22,6 +22,7 @@ export function loadPrefs(raw: unknown): Prefs {
     wpm: clampInt(raw.wpm, MIN_WPM, MAX_WPM, DEFAULT_PREFS.wpm),
     autoOpen: typeof raw.autoOpen === 'boolean' ? raw.autoOpen : DEFAULT_PREFS.autoOpen,
     introSeen: typeof raw.introSeen === 'boolean' ? raw.introSeen : DEFAULT_PREFS.introSeen,
+    groups: typeof raw.groups === 'boolean' ? raw.groups : DEFAULT_PREFS.groups,
   }
 }
 

@@ -15,7 +15,7 @@ export const INTRO = [
   'Every character is a mix of short (·) and long (─) signals.',
   'A dash is three dots long: K = ─·─, M = ──.',
   'You learn by the Koch method: two characters first, then one at a time.',
-  'By ear: a character plays — press its key. Every third time a group of five plays: type all five.',
+  'By ear: a character plays — press its key.',
   'Silent: a character is shown — type its code with . and -, then Enter.',
   'Hints any time: Tab.   Press Enter to start.',
 ]
@@ -88,7 +88,7 @@ export function paneLines(session: MorseSession, today: string, isFocused: boole
     text: [
       `Lesson ${progress.unlocked - 1}: ${lessonChars(progress).join(' ')}`,
       `${prefs.wpm} WPM`,
-      prefs.mode === 'ear' ? 'by ear' : 'silent',
+      prefs.mode === 'ear' ? (prefs.groups ? 'by ear + groups' : 'by ear') : 'silent',
       accuracy === null ? '—' : `${Math.round(accuracy * 100)} %`,
       toNext === 0 ? 'all characters unlocked' : `${toNext} to the next character`,
       `${streakDays(progress, today)}-day streak`,

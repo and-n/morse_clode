@@ -12,7 +12,7 @@ export type MorseProgress = {
   practiceDays: string[]
 }
 
-export type MorsePrefs = { mode: MorseMode; wpm: number; autoOpen: boolean; introSeen: boolean }
+export type MorsePrefs = { mode: MorseMode; wpm: number; autoOpen: boolean; introSeen: boolean; groups: boolean }
 
 export type MorseTrainer = {
   screen: 'intro' | 'card' | 'exercise'

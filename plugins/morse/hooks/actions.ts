@@ -32,7 +32,7 @@ function emptySession(): Session {
 
 // Change the shape tag whenever `Session` changes: a value an older version stored is then
 // read as the initial value instead of being misread.
-export const sessionAtom = atom({ plugin: 'morse', key: 'session' } as const, emptySession(), { shape: 'session-4' })
+export const sessionAtom = atom({ plugin: 'morse', key: 'session' } as const, emptySession(), { shape: 'session-5' })
 
 /** The session as the pane draws it. */
 export function readSession($: Engine): Promise<Session> {
@@ -180,14 +180,15 @@ async function setPrefs($: Engine, change: (p: Session['prefs']) => Session['pre
   return next
 }
 
-const USAGE = 'Usage: /morse [help] [mode ear|silent] [speed 5–30] [auto on|off] [reset]. How to practise: /morse help'
+const USAGE = 'Usage: /morse [help] [mode ear|silent] [speed 5–30] [groups on|off] [auto on|off] [reset]. How to practise: /morse help'
 
 export const HELP = [
   'How to practise Morse code:',
   '1. Focus the Morse pane: Ctrl+X Tab, or click it. Until then your keys go to the chat. (/morse opens it.)',
   '2. Press Enter. Each new character starts with a card: listen, then press that character.',
   '3. By ear: a character plays — press its key. Space plays it again.',
-  '   Every third time a group of five plays: type all five characters; the fifth checks them, Enter checks early.',
+  '   Ready for more? /morse groups on: then every third exercise by ear is a group of five played as one stream —',
+  '   type all five characters; the fifth checks them, Enter checks early.',
   '   Silent: a character is shown — type its code with . (dot) and - (dash), then Enter. Backspace erases.',
   '4. Tab shows the codes of the lesson\'s characters; answers given with it open don\'t count.',
   '5. ↑ ↓ change the speed, ← → switch between by ear and silent, Esc goes back to the chat.',
@@ -221,6 +222,12 @@ export async function runCommand($: Engine, args: string, isFullscreen: boolean)
     }
     await setPrefs($, p => ({ ...p, wpm }))
     return `Speed: ${wpm} WPM.`
+  }
+  if (verb === 'groups' && (value === 'on' || value === 'off') && words.length === 2) {
+    await setPrefs($, p => ({ ...p, groups: value === 'on' }))
+    return value === 'on'
+      ? 'Groups on: every third exercise by ear is a group of five characters.'
+      : 'Groups off: single characters only.'
   }
   if (verb === 'auto' && (value === 'on' || value === 'off') && words.length === 2) {
     await setPrefs($, p => ({ ...p, autoOpen: value === 'on' }))
