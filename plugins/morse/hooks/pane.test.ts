@@ -30,10 +30,15 @@ test('the introduction says how to answer in both modes', () => {
   expect(intro).toMatch(/Silent: .*type its code with \. and -, then Enter/)
 })
 
-test('a silent exercise says which keys type a code', () => {
-  const s = session({ typed: '-.' })
-  const lines = paneLines({ ...s, prefs: { ...s.prefs, mode: 'silent' } }, '2026-12-01', true).map(l => l.text)
-  expect(lines).toContain('Character K — type its code (. dot, - dash, Enter): ─·_')
+test('a silent exercise says which keys type a code and echoes them as typed', () => {
+  const silent = (trainer: Parameters<typeof session>[0]) => {
+    const s = session(trainer)
+    return paneLines({ ...s, prefs: { ...s.prefs, mode: 'silent' } }, '2026-12-01', true).map(l => l.text)
+  }
+  expect(silent({})).toContain('Character K — type its code (. dot, - dash, Enter)')
+  expect(silent({})).toContain('Your code: _')
+  expect(silent({ typed: '-.' })).toContain('Your code: -._   ─·')
+  expect(silent({ typed: '-.-', awaitingNext: true, feedback: { kind: 'correct' } })).toContain('Your code: -.-   ─·─')
 })
 
 test('a group exercise shows the letters typed so far', () => {

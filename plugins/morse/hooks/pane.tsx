@@ -57,7 +57,13 @@ export function paneLines(session: MorseSession, today: string, isFocused: boole
       ? { text: `♪ Group of ${t.target.length} — type what you hear: ${slots}` }
       : prefs.mode === 'ear'
         ? { text: '♪ Listen… then press the character.' }
-        : { text: `Character ${t.target} — type its code (. dot, - dash, Enter): ${drawCode(t.typed)}_` })
+        : { text: `Character ${t.target} — type its code (. dot, - dash, Enter)` })
+    if (!isGroup(t.target) && prefs.mode === 'silent') {
+      // The keys as typed, then the same code in the course's glyphs.
+      const cursor = t.awaitingNext ? '' : '_'
+      const glyphs = t.typed === '' ? '' : `   ${drawCode(t.typed)}`
+      lines.push({ text: `Your code: ${t.typed}${cursor}${glyphs}`, bold: true })
+    }
     const f = t.feedback
     if (f?.kind === 'correct') lines.push({ text: '✓', color: 'success', bold: true })
     if (f?.kind === 'wrong') {
