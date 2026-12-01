@@ -15,11 +15,11 @@
 - All docs, code comments and commit messages in English; UI text in English.
 - The module runs with no Node and no DOM: no `require`, no `import()`, no `fs`, no `btoa`. Plugin files are `.ts`/`.tsx` ES modules imported with `import` declarations; types come from `import type … from 'claude-code'`.
 - Names: plugin `morse`; pane id `morse`; command `/morse`; `$.state` plugin key `morse`; store keys `prefs`, `progress`.
-- Latin table (41 characters) and Koch order `KMURESNAPTLWI.JZ=FOY,VG5/Q92H38B?47C1D60X` identical to Tapper's `MorseCore`.
+- **Letters and digits only** (author's decision): 36 characters, codes identical to Tapper's `MorseCore`; Koch order = Tapper's with punctuation removed: `KMURESNAPTLWIJZFOYVG5Q92H38B47C1D60X`.
 - PARIS: unit = 1.2 / WPM s. Speed 5–30 WPM, default 15, step 1.
 - Course: start with 2 unlocked (K, M); window of the last 20 unhinted answers; unlock at ≥ 18 correct of 20 (90 %); hinted answers never enter the window.
 - Sound: 16-bit PCM mono WAV, 22 050 Hz, 600 Hz sine, peak 16 000, 5 ms linear ramps, 50 ms tail; played only in response to the person's action in the pane, and "OK" only while the pane holds the keyboard.
-- Keys: answers = Morse characters (by ear) or `.` `-` Backspace Enter (silent); controls = `space` replay, `tab`/`;` cheat strip, `up`/`]` faster, `down`/`[` slower, `left`/`right`/`\` switch mode, `return` continue. Escape is never taken (the engine returns focus).
+- Keys: answers = Morse characters (by ear) or `.` `-` Backspace Enter (silent); controls = `space` replay, `tab`/`?`/`;` cheat strip, `up`/`]` faster, `down`/`[` slower, `left`/`right`/`\` switch mode, `return` continue. Escape is never taken (the engine returns focus).
 - Auto-open only when the terminal is fullscreen (`viewport.isFullscreen === true`), auto-open is on, and the person hasn't closed the pane this session; never with focus.
 - Gates every task: `claude plugin test plugins/morse` (all tests pass) and, from Task 6 on, `claude plugin validate plugins/morse` (no refusals).
 - Ruling vs spec: the spec names `turn.start` / `turn.complete`; the plan follows Claude through `session.state` (`busy` / `waiting`+`waitingFor` / `idle`), the API's single event for exactly those three facts, which also covers subagents and is re-raised after a reload.
@@ -70,8 +70,8 @@ Tests import `test`, `expect`, `mock` from `claude-code/testing` (jest-style mat
 **Interfaces:**
 - Produces (`src/morse.ts`):
   - `type MorseElement = '.' | '-'`
-  - `const LATIN: ReadonlyArray<readonly [string, string]>` — `[char, code]` in table order (A–Z, 1…9 0, `. , ? / =`)
-  - `const KOCH_ORDER: string` — `'KMURESNAPTLWI.JZ=FOY,VG5/Q92H38B?47C1D60X'`
+  - `const LATIN: ReadonlyArray<readonly [string, string]>` — `[char, code]` in table order (A–Z, 1…9 0)
+  - `const KOCH_ORDER: string` — `'KMURESNAPTLWIJZFOYVG5Q92H38B47C1D60X'`
   - `function codeOf(char: string): string | undefined` — case-insensitive; `undefined` unless `char` is one character that uppercases to one table character (`'ß'` → `undefined`)
   - `function charOf(code: string): string | undefined`
   - `function unitSeconds(wpm: number): number` — `1.2 / wpm`
@@ -88,19 +88,19 @@ import { charOf, codeOf, KOCH_ORDER, LATIN, segments, unitSeconds } from './mors
 
 const TABLE = 'A.- B-... C-.-. D-.. E. F..-. G--. H.... I.. J.--- K-.- L.-.. M-- N-. O--- P.--. Q--.- R.-. ' +
   'S... T- U..- V...- W.-- X-..- Y-.-- Z--.. 1.---- 2..--- 3...-- 4....- 5..... 6-.... 7--... 8---.. 9----. ' +
-  '0----- ..-.-.- ,--..-- ?..--.. /-..-. =-...-'
+  '0-----'
 
 test('the table matches the Tapper app, character for character', () => {
   expect(LATIN.map(([c, code]) => c + code).join(' ')).toBe(TABLE)
 })
 test('lookups are case-insensitive and reject multi-letter uppercases', () => {
-  expect(codeOf('k')).toBe('-.-'); expect(codeOf('?')).toBe('..--..')
+  expect(codeOf('k')).toBe('-.-'); expect(codeOf('7')).toBe('--...'); expect(codeOf('?')).toBe(undefined)
   expect(codeOf('ß')).toBe(undefined); expect(codeOf('Ж')).toBe(undefined); expect(codeOf('KM')).toBe(undefined)
   expect(charOf('.-.-')).toBe(undefined)
   for (const [c, code] of LATIN) expect(charOf(code)).toBe(c)
 })
-test('Koch order has 41 distinct table characters', () => {
-  expect(KOCH_ORDER.length).toBe(41); expect(new Set(KOCH_ORDER).size).toBe(41)
+test('Koch order has 36 distinct table characters', () => {
+  expect(LATIN.length).toBe(36); expect(KOCH_ORDER.length).toBe(36); expect(new Set(KOCH_ORDER).size).toBe(36)
   for (const c of KOCH_ORDER) expect(codeOf(c) !== undefined).toBe(true)
 })
 test('PARIS timing', () => {
@@ -188,7 +188,7 @@ test('WAV header is 16-bit PCM mono', () => {
   - `WINDOW = 20`, `PASS_CORRECT = 18`, `START_UNLOCKED = 2`
   - `newProgress(): Progress` — `{ unlocked: 2, introduced: 0, window: [], stats: {}, practiceDays: [] }`
   - `lessonChars(p): string[]` — `KOCH_ORDER.slice(0, unlocked)`; `newestChar(p): string`
-  - `recordAnswer(p, char, mode, outcome, today: string): { progress: Progress; unlocked?: string }` — pure; adds `today` (`YYYY-MM-DD`) to `practiceDays` (sorted, unique, last 400); hinted answers only tally; otherwise push to `window` (keep last 20); when `window.length === 20`, ≥ 18 correct and `unlocked < 41`: `unlocked + 1`, clear `window`, return the new character.
+  - `recordAnswer(p, char, mode, outcome, today: string): { progress: Progress; unlocked?: string }` — pure; adds `today` (`YYYY-MM-DD`) to `practiceDays` (sorted, unique, last 400); hinted answers only tally; otherwise push to `window` (keep last 20); when `window.length === 20`, ≥ 18 correct and `unlocked < 36`: `unlocked + 1`, clear `window`, return the new character.
   - `windowAccuracy(p): number | null`; `answersToUnlock(p): number` — fewest further correct answers that would unlock (0 … 20); `streakDays(p, today): number` — consecutive practice days ending today, or yesterday if today has none; `localDate(now: Date): string` — local `YYYY-MM-DD`.
 
 - [ ] **Step 1: Write the failing tests**
@@ -219,8 +219,8 @@ test('hinted answers tally but never count toward unlocking', () => {
   const p = run(newProgress(), [...n('hinted', 20), ...n('correct', 19)]).p
   expect(p.unlocked).toBe(2); expect(p.stats.K.ear.hinted).toBe(20); expect(p.stats.K.ear.correct).toBe(19)
 })
-test('nothing unlocks past the 41st character', () => {
-  expect(run({ ...newProgress(), unlocked: 41 }, n('correct', 20)).p.unlocked).toBe(41)
+test('nothing unlocks past the 36th character', () => {
+  expect(run({ ...newProgress(), unlocked: 36 }, n('correct', 20)).p.unlocked).toBe(36)
 })
 test('answers to unlock and streaks', () => {
   expect(answersToUnlock(newProgress())).toBe(20)
@@ -412,7 +412,7 @@ test('an unlock shows the new character card next', () => {
 
 **Interfaces:**
 - Produces:
-  - `prefs.ts`: `loadPrefs(raw: unknown): Prefs` and `loadProgress(raw: unknown): Progress` — accept only `{ v: 1, … }`; anything else → defaults; clamp `wpm` to 5–30 (non-finite → 15), `unlocked` to 2–41, `introduced` to 0–`unlocked`, drop non-`correct`/`wrong` window entries and keep the last 20, drop non-`YYYY-MM-DD` days; `savePrefsValue(p)`, `saveProgressValue(p)` add `v: 1`.
+  - `prefs.ts`: `loadPrefs(raw: unknown): Prefs` and `loadProgress(raw: unknown): Progress` — accept only `{ v: 1, … }`; anything else → defaults; clamp `wpm` to 5–30 (non-finite → 15), `unlocked` to 2–36, `introduced` to 0–`unlocked`, drop non-`correct`/`wrong` window entries and keep the last 20, drop non-`YYYY-MM-DD` days; `savePrefsValue(p)`, `saveProgressValue(p)` add `v: 1`.
   - `types/index.d.ts`: `interface PluginState { morse: { session: Shaped<Session> } }` with `type Session = { trainer: TrainerState; prefs: Prefs; progress: Progress; autoOpenThisSession: boolean; paneOpen: boolean }`.
   - `actions.ts` (all take the engine `$`):
     - `sessionAtom` — `atom({ plugin: 'morse', key: 'session' }, …, { shape: 'session-1' })`

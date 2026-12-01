@@ -75,7 +75,7 @@ pure logic in separate `.ts` files beside it (table, course, sound), `types/inde
 **Install.** Once pushed: `/plugin install morse --marketplace and-n/morse_clode` (anyone can install it only if the repository is public). Before that, from the local folder: `claude plugin marketplace add ~/code/morse`, then `/plugin install` from that marketplace. During development the plugin is loaded into the working session with hot reload.
 
 **Pure core (TypeScript, no Claude Code API):**
-- Latin: 41 characters with international codes (the same table as Tapper's `MorseAlphabet.swift`); Koch order `KMURESNAPTLWI.JZ=FOY,VG5/Q92H38B?47C1D60X`.
+- **Letters and digits only** (author's decision): 36 characters with international codes (as in Tapper's `MorseAlphabet.swift`); Koch order = Tapper's without punctuation: `KMURESNAPTLWIJZFOYVG5Q92H38B47C1D60X`.
 - PARIS timing: one unit = 1.2 / WPM seconds.
 - `renderWav(text, wpm, frequency)` → 16-bit PCM WAV, mono, 22 050 Hz, a 600 Hz sine, 5 ms ramps, no clicks; a base64 encoder.
 - Course: `unlocked` (starts at 2 → K, M); per character, counters per mode (correct / wrong / hinted); a window of the lesson's last 20 answers; the next character unlocks when the window holds ≥ 20 unhinted answers and ≥ 90 % of them are correct; the window is cleared after an unlock.
@@ -85,7 +85,7 @@ pure logic in separate `.ts` files beside it (table, course, sound), `types/inde
 1. Introduction (first run, a flag in the store) → Enter.
 2. New-character card (K and M at the start, then each unlocked one) → press that character.
 3. Exercise:
-   - **by ear:** the character plays; the answer is its key (letters, digits, `. , ? / =` once unlocked); correct → "✓", next after ~0.4 s; wrong → "✗ that was R: ·─·", the character plays again, then the next one; no timeout while waiting;
+   - **by ear:** the character plays; the answer is its key (letters and digits once unlocked); correct → "✓", next after ~0.4 s; wrong → "✗ that was R: ·─·", the character plays again, then the next one; no timeout while waiting;
    - **silent:** the character is shown; type `.`/`-`, Backspace, Enter; wrong → the correct code is shown.
 4. "Claude is done" pause (see below) — an answer is still accepted; the next exercise comes on Enter.
 
@@ -93,8 +93,8 @@ A footer line: lesson, speed, mode, window accuracy, "N to the next character", 
 
 **Keys (only while the pane has the focus):**
 - answers — the lesson's characters (by ear) or `.` `-` Backspace Enter (silent);
-- `Space` — replay; `Tab` — cheat strip; `↑`/`↓` — faster/slower; `←`/`→` — switch mode; `Enter` — continue.
-- Controls live on keys outside the answer set: `?` and `-` are answers in the course (`?` unlocks at lesson 33; `-` is a dash in silent mode). If the engine doesn't hand Tab or the arrows to the mod, the fallbacks are `;` (cheat strip), `[` `]` (speed), `\` (mode) — check while building.
+- `Space` — replay; `Tab` or `?` — cheat strip; `↑`/`↓` — faster/slower; `←`/`→` — switch mode; `Enter` — continue.
+- Controls live on keys outside the answer set (`-` is a dash in silent mode). If the engine doesn't hand Tab or the arrows to the mod, the fallbacks are `;` (cheat strip), `[` `]` (speed), `\` (mode) — check while building.
 
 **Keyboard layout.** The terminal sends characters, not keys: in a Russian layout K arrives as "л" and the period as "ю". While the course is Latin, the mod maps Cyrillic back by key position (ЙЦУКЕН → QWERTY: "ф"→A … "я"→Z, "ю"→`.`, "б"→`,`), so answers work without switching the layout. A character that can't be mapped shows the hint "switch the keyboard layout to EN". When a Cyrillic course arrives, the mapping is off for it.
 
@@ -120,7 +120,7 @@ Pane layout and colours, generator weights, message wording, pauses between exer
 ## Verification
 
 - `claude plugin validate plugins/morse`, `tsc -p plugins/morse`, `claude plugin test plugins/morse`.
-- Core tests: codes of all 41 characters against the Swift table; WAV header and length ("K" at 15 WPM = 0.72 s + tail), first samples zero, no jumps; base64 on known vectors; course unlocking (19 correct → no, 20 correct → yes; 18 of 20 → yes; 17 of 20 → no; hinted answers don't count); the generator never gives three in a row.
+- Core tests: codes of all 36 characters against the Swift table; WAV header and length ("K" at 15 WPM = 0.72 s + tail), first samples zero, no jumps; base64 on known vectors; course unlocking (19 correct → no, 20 correct → yes; 18 of 20 → yes; 17 of 20 → no; hinted answers don't count); the generator never gives three in a row.
 - Layout tests: "л" → K, "ь" → M, "ю" → `.` in silent mode; an unmappable character → the EN hint.
 - Pane tests (terminal and desktop): introduction on first run; a pane closed by hand does not reopen on `turn.start`, `/morse` brings auto-open back; `waitingFor` → the "Claude is waiting for you" banner; new-character card; answer by key → "✓"/"✗"; the cheat strip marks an answer as hinted; ←/→ switches mode; ↑/↓ changes WPM within 5–30; `turn.start` opens the pane without focus in fullscreen only; `turn.complete` shows "Claude is done" and hands out no new exercise; progress is read back from the store after a reload.
 - Live in a session: send a task — the pane appears (fullscreen); go through the introduction and a lesson; switch modes; check that no sound plays outside the pane.

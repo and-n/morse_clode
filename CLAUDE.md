@@ -9,4 +9,4 @@ A Claude Code mod (function-hooks plugin) that teaches Morse code in a pane next
 - **All docs, instructions, code comments and commit messages are in English.**
 - The repository root is a plugin marketplace (`.claude-plugin/marketplace.json`); the plugin is in `plugins/morse/`.
 - Pure logic (code table, timing, WAV rendering, course) stays free of the Claude Code API so it can be tested on its own.
-- The Morse table and Koch order mirror the sibling Tapper app (`~/code/Macos/tapper`, `Packages/MorseCore`). Keep them identical.
+- Letters and digits only (36 characters). Their codes mirror the sibling Tapper app (`~/code/Macos/tapper`, `Packages/MorseCore`); the Koch order is Tapper's with punctuation removed. Keep them in step.
