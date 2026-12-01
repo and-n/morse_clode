@@ -5,7 +5,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface } from 'claude-code'
 import { localDate, newProgress } from '../src/course'
 import {
-  loadPrefs, loadProgress, PREFS_KEY, PROGRESS_KEY, savePrefsValue, saveProgressValue,
+  isNewerVersion, loadPrefs, loadProgress, PREFS_KEY, PROGRESS_KEY, savePrefsValue, saveProgressValue,
 } from '../src/prefs'
 import {
   autoAdvance, claudeChanged, DEFAULT_PREFS, initialState, MAX_WPM, MIN_WPM, pressKey, setMode, soundLost,
@@ -39,11 +39,48 @@ export function readSession($: Engine): Promise<Session> {
   return read($, sessionAtom)
 }
 
+// Per store key, when the session's own value is the one to use: its last write failed (the
+// next write retries), or the store holds a newer plugin version's value (never written over).
+const unsaved: Record<string, boolean> = {}
+const newer: Record<string, boolean> = {}
+
+/**
+ * The value stored at `key`, read with `load`, so a change another session saved is not written
+ * over; `undefined` where the session's own value is to be used instead.
+ */
+async function fromStore<T>($: Engine, key: string, load: (raw: unknown) => T): Promise<T | undefined> {
+  if (unsaved[key] || newer[key]) return undefined
+  try {
+    const raw = await $.store.get(key)
+    if (isNewerVersion(raw)) {
+      newer[key] = true
+      return undefined
+    }
+    return load(raw)
+  } catch {
+    return undefined
+  }
+}
+
+/** Writes `value` at `key`, unless a newer version owns it; a failed write leaves the session's value in charge. */
+async function save($: Engine, key: string, value: unknown): Promise<void> {
+  if (newer[key]) return
+  try {
+    await $.store.set(key, value)
+    unsaved[key] = false
+  } catch {
+    unsaved[key] = true
+  }
+}
+
 /** Reads prefs and progress from the store and starts the trainer. */
 export async function loadSession($: Engine): Promise<void> {
-  const prefs = loadPrefs(await $.store.get(PREFS_KEY))
-  const progress = loadProgress(await $.store.get(PROGRESS_KEY))
-  await update($, sessionAtom, s => ({ ...s, prefs, progress, trainer: initialState(prefs, progress) }))
+  const prefs = await fromStore($, PREFS_KEY, loadPrefs)
+  const progress = await fromStore($, PROGRESS_KEY, loadProgress)
+  await update($, sessionAtom, s => {
+    const p = prefs ?? s.prefs, q = progress ?? s.progress
+    return { ...s, prefs: p, progress: q, trainer: initialState(p, q) }
+  })
   // `$.audio.play` plays only on macOS; elsewhere it resolves silently, so say so up front.
   let platform: string | undefined
   try {
@@ -54,41 +91,35 @@ export async function loadSession($: Engine): Promise<void> {
   if (platform !== undefined && platform !== 'macos' && platform !== 'unknown') await soundUnavailable($)
 }
 
-async function context($: Engine, session: Session, freshProgress = false): Promise<Ctx> {
-  const progress = freshProgress ? loadProgress(await $.store.get(PROGRESS_KEY)) : session.progress
+/** What a step needs from outside the session: the clock, and — when read — the stored prefs and progress. */
+type Moment = { prefs?: Session['prefs']; progress?: Session['progress']; today: string; now: number }
+
+/**
+ * The clock now; with `stored`, also prefs and progress as the store holds them, so a change in
+ * one session never writes over what another session saved.
+ */
+async function moment($: Engine, stored = false): Promise<Moment> {
+  const prefs = stored ? await fromStore($, PREFS_KEY, loadPrefs) : undefined
+  const progress = stored ? await fromStore($, PROGRESS_KEY, loadProgress) : undefined
   const now = await $.clock.now()
-  return { prefs: session.prefs, progress, today: localDate(new Date(now)), now, random: Math.random }
+  return { prefs, progress, today: localDate(new Date(now)), now }
 }
 
 /**
- * A key pressed in the pane. Progress is re-read from the store first, so practising in one
- * session never writes over what another session already saved. Returns whether the key was used.
+ * Runs a trainer step on the session as it stands when it is written, so an event that lands in
+ * the meantime is not written over, then carries out the step's effects. A step that leaves a key
+ * unhandled changes nothing.
  */
-export async function handleKey($: Engine, key: { key: string }): Promise<boolean> {
-  const session = await read($, sessionAtom)
-  const step = pressKey(session.trainer, key, await context($, session, true))
-  if (!step.handled) return false
-  await applyStep($, step)
-  return true
-}
-
-/** Claude's session status changed. */
-export async function handleClaude($: Engine, status: 'busy' | 'waiting' | 'idle', paneFocused: boolean): Promise<void> {
-  const session = await read($, sessionAtom)
-  await applyStep($, claudeChanged(session.trainer, status, paneFocused, await context($, session), currentClip !== undefined))
-}
-
-/** The timer after an answer to `exercise`: the next exercise, unless paused for Claude or already moved on. */
-async function onTimer($: Engine, exercise: number): Promise<void> {
-  const session = await read($, sessionAtom)
-  if (!session.trainer.awaitingNext || session.trainer.exercise !== exercise) return
-  const focused = (await $.ui.panes()).find(p => p.id === PANE_ID)?.isFocused ?? false
-  await applyStep($, autoAdvance(session.trainer, await context($, session), focused, exercise))
-}
-
-/** Writes the step into the session and carries out its effects. */
-export async function applyStep($: Engine, step: Step): Promise<void> {
-  await update($, sessionAtom, s => ({ ...s, trainer: step.state, prefs: step.prefs, progress: step.progress }))
+async function apply($: Engine, m: Moment, compute: (trainer: Session['trainer'], ctx: Ctx) => Step): Promise<Step | undefined> {
+  const out: { step?: Step } = {}
+  await update($, sessionAtom, s => {
+    const ctx: Ctx = { prefs: m.prefs ?? s.prefs, progress: m.progress ?? s.progress, today: m.today, now: m.now, random: Math.random }
+    const step = compute(s.trainer, ctx)
+    out.step = step
+    return step.handled ? { ...s, trainer: step.state, prefs: step.prefs, progress: step.progress } : s
+  })
+  const step = out.step
+  if (step === undefined || !step.handled) return step
   // Sound and timers first: a store write that fails (lock timeout) must not leave the exercise
   // without its next step.
   for (const effect of step.effects) {
@@ -98,15 +129,31 @@ export async function applyStep($: Engine, step: Step): Promise<void> {
       $.clock.after(effect.ms, () => void onTimer($, exercise))
     }
   }
-  const savePrefs = step.effects.some(e => e.type === 'savePrefs')
+  if (step.effects.some(e => e.type === 'savePrefs')) await save($, PREFS_KEY, savePrefsValue(step.prefs))
   // The answer is already in step.progress; write it once.
-  const saveProgress = step.effects.some(e => e.type === 'saveAnswer' || e.type === 'saveProgress')
-  try {
-    if (savePrefs) await $.store.set(PREFS_KEY, savePrefsValue(step.prefs))
-    if (saveProgress) await $.store.set(PROGRESS_KEY, saveProgressValue(step.progress))
-  } catch {
-    // Kept in the session; the next successful write stores it.
+  if (step.effects.some(e => e.type === 'saveAnswer' || e.type === 'saveProgress')) {
+    await save($, PROGRESS_KEY, saveProgressValue(step.progress))
   }
+  return step
+}
+
+/** A key pressed in the pane; returns whether the key was used. */
+export async function handleKey($: Engine, key: { key: string }): Promise<boolean> {
+  const step = await apply($, await moment($, true), (trainer, ctx) => pressKey(trainer, key, ctx))
+  return step?.handled ?? false
+}
+
+/** Claude's session status changed. */
+export async function handleClaude($: Engine, status: 'busy' | 'waiting' | 'idle', paneFocused: boolean): Promise<void> {
+  await apply($, await moment($), (trainer, ctx) => claudeChanged(trainer, status, paneFocused, ctx, currentClip !== undefined))
+}
+
+/** The timer after an answer to `exercise`: the next exercise, unless paused for Claude or already moved on. */
+async function onTimer($: Engine, exercise: number): Promise<void> {
+  const session = await read($, sessionAtom)
+  if (!session.trainer.awaitingNext || session.trainer.exercise !== exercise) return
+  const focused = (await $.ui.panes()).find(p => p.id === PANE_ID)?.isFocused ?? false
+  await apply($, await moment($), (trainer, ctx) => autoAdvance(trainer, ctx, focused, exercise))
 }
 
 // The clip playing now, until it ends; a new clip stops it, since `$.audio.play` plays clips on
@@ -131,8 +178,7 @@ function play($: Engine, text: string, wpm: number): void {
 
 /** No player (not macOS, or `afplay` failed): fall back to silent mode and say so. */
 export async function soundUnavailable($: Engine): Promise<void> {
-  const session = await read($, sessionAtom)
-  await applyStep($, soundLost(session.trainer, await context($, session)))
+  await apply($, await moment($, true), (trainer, ctx) => soundLost(trainer, ctx))
 }
 
 export const STATUS_HINT = 'Morse: /morse'
@@ -157,7 +203,9 @@ export async function followClaude(
     $.ui.status(undefined)
     return
   }
-  if (!session.prefs.autoOpen) return
+  // As stored: `/morse auto off` in another session counts here too.
+  const prefs = (await fromStore($, PREFS_KEY, loadPrefs)) ?? session.prefs
+  if (!prefs.autoOpen) return
   if (!mine && isFullscreen === true && session.autoOpenThisSession) {
     const opened = await $.ui.open({ id: PANE_ID, title: PANE_TITLE })
     await update($, sessionAtom, s => ({ ...s, paneOpen: true }))
@@ -174,9 +222,11 @@ export async function closedByPerson($: Engine): Promise<void> {
   await update($, sessionAtom, s => ({ ...s, paneOpen: false, autoOpenThisSession: false }))
 }
 
+/** Changes prefs as the store holds them (another session's changes stay), in the session and the store. */
 async function setPrefs($: Engine, change: (p: Session['prefs']) => Session['prefs']): Promise<Session> {
-  const next = await update($, sessionAtom, s => ({ ...s, prefs: change(s.prefs) }))
-  await $.store.set(PREFS_KEY, savePrefsValue(next.prefs))
+  const stored = await fromStore($, PREFS_KEY, loadPrefs)
+  const next = await update($, sessionAtom, s => ({ ...s, prefs: change(stored ?? s.prefs) }))
+  await save($, PREFS_KEY, savePrefsValue(next.prefs))
   return next
 }
 
@@ -213,7 +263,7 @@ export async function runCommand($: Engine, args: string, isFullscreen: boolean)
   if (verb === 'mode' && (value === 'ear' || value === 'silent') && words.length === 2) {
     const session = await read($, sessionAtom)
     if (value === 'ear' && !session.trainer.soundAvailable) return 'Sound is unavailable here; staying in silent mode.'
-    await applyStep($, setMode(session.trainer, await context($, session), value))
+    await apply($, await moment($, true), (trainer, ctx) => setMode(trainer, ctx, value))
     return value === 'ear' ? 'Mode: by ear.' : 'Mode: silent.'
   }
   if (verb === 'speed' && words.length === 2) {
@@ -238,9 +288,10 @@ export async function runCommand($: Engine, args: string, isFullscreen: boolean)
     return 'This erases your Morse progress. Run /morse reset confirm to proceed.'
   }
   if (verb === 'reset' && value === 'confirm' && words.length === 2) {
+    await fromStore($, PROGRESS_KEY, loadProgress) // notices a store a newer version wrote: that one is left alone
     const progress = newProgress()
     await update($, sessionAtom, s => ({ ...s, progress, trainer: initialState(s.prefs, progress) }))
-    await $.store.set(PROGRESS_KEY, saveProgressValue(progress))
+    await save($, PROGRESS_KEY, saveProgressValue(progress))
     return 'Morse progress reset.'
   }
   return USAGE

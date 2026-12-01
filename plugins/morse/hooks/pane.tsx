@@ -33,13 +33,14 @@ export function paneLines(session: MorseSession, today: string, isFocused: boole
 
   if (!isFocused) lines.push({ text: FOCUS_HINT, color: 'warning', bold: true })
 
-  if (t.pausedByClaude) {
+  // Paused: the banner. Practising on after Enter while Claude still waits: the same words, as a reminder.
+  if (t.pausedByClaude || t.claude === 'waiting') {
     lines.push({
       text: t.claude === 'waiting'
         ? 'Claude is waiting for you — answer in the chat'
         : 'Claude is done — Esc to return to the chat',
       color: 'warning',
-      bold: true,
+      bold: t.pausedByClaude,
     })
   }
   if (t.notice) lines.push({ text: t.notice, color: 'warning' })

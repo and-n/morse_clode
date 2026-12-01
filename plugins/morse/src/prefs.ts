@@ -14,6 +14,9 @@ const isObject = (value: unknown): value is Json => typeof value === 'object' &&
 const clampInt = (value: unknown, min: number, max: number, fallback: number) =>
   typeof value === 'number' && Number.isFinite(value) ? Math.min(max, Math.max(min, Math.round(value))) : fallback
 
+/** A value a newer version of the plugin stored: read as defaults, and never written over. */
+export const isNewerVersion = (raw: unknown) => isObject(raw) && typeof raw.v === 'number' && raw.v > VERSION
+
 /** Stored prefs of this version, clamped; anything else → defaults. */
 export function loadPrefs(raw: unknown): Prefs {
   if (!isObject(raw) || raw.v !== VERSION) return { ...DEFAULT_PREFS }

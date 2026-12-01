@@ -81,3 +81,10 @@ test('the footer reads the window of the track in use', () => {
   expect(footer('ear')).toMatch(/· 100 % ·/)
   expect(footer('silent')).toMatch(/· 0 % ·/)
 })
+
+test('while Claude waits for you, the pane keeps saying so after Enter', () => {
+  const texts = (claude: 'waiting' | 'done') =>
+    paneLines(session({ claude, pausedByClaude: false }), '2026-12-01', true).map(l => l.text)
+  expect(texts('waiting')).toContain('Claude is waiting for you — answer in the chat')
+  expect(texts('done').join('\n')).not.toMatch(/Claude is/)
+})

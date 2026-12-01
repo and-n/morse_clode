@@ -1,7 +1,9 @@
 import { expect, mock, test } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
 import type { On, UiPane } from 'claude-code'
-import { loadPrefs } from '../src/prefs'
+import { newProgress } from '../src/course'
+import { loadPrefs, savePrefsValue, saveProgressValue } from '../src/prefs'
+import { DEFAULT_PREFS } from '../src/trainer'
 import { memoryStore } from './testkit'
 
 const PANE = {
@@ -18,12 +20,15 @@ const PANE = {
   },
 } as const
 
-type Options = { fullscreen?: boolean; placed?: boolean; audio?: 'ok' | 'reject' | 'hang'; platform?: 'macos' | 'windows' | 'wsl' | 'linux' | 'unknown' }
+type Options = {
+  fullscreen?: boolean; placed?: boolean; audio?: 'ok' | 'reject' | 'hang'
+  platform?: 'macos' | 'windows' | 'wsl' | 'linux' | 'unknown'; stored?: Record<string, unknown>
+}
 
 /** Starts a session with the store, panes, status and audio answered by the test. */
 async function start($: Engine, on: On, options: Options = {}) {
-  const { fullscreen = true, placed = true, audio = 'ok', platform = 'macos' } = options
-  const memory = memoryStore(on)
+  const { fullscreen = true, placed = true, audio = 'ok', platform = 'macos', stored = {} } = options
+  const memory = memoryStore(on, stored)
   mock.clock(on)
   const opens: unknown[] = []
   const statuses: (string | undefined)[] = []
@@ -159,4 +164,52 @@ test('"OK" again once the clip before it has ended', async ($, on) => {
   await $.session.state({ status: 'busy' })
   await $.session.state({ status: 'idle' })
   expect(plays.count).toBe(2)
+})
+
+const morse = ($: Engine, args: string) => $.command.run({
+  command: 'morse', args, origin: { kind: 'composer' }, presentation: { isFullscreen: true, columns: 160 },
+})
+
+test('/morse auto off: Claude getting busy opens nothing and shows no hint', async ($, on) => {
+  const { opens, statuses } = await start($, on)
+  await morse($, 'auto off')
+  await $.session.state({ status: 'busy' })
+  expect(opens).toEqual([]); expect(statuses).toEqual([])
+})
+
+test('auto-open follows the stored pref, even one another session set', async ($, on) => {
+  const { memory, opens } = await start($, on)
+  memory.prefs = savePrefsValue({ ...DEFAULT_PREFS, autoOpen: false })
+  await $.session.state({ status: 'busy' })
+  expect(opens).toEqual([])
+})
+
+test('progress is read again when the session starts over (a reload)', async ($, on) => {
+  const progress = (unlocked: number) => saveProgressValue({ ...newProgress(), unlocked, introduced: unlocked })
+  const { memory, text } = await start($, on, {
+    stored: { prefs: savePrefsValue({ ...DEFAULT_PREFS, introSeen: true }), progress: progress(5) },
+  })
+  expect(await text()).toMatch(/Lesson 4: K M U R E /)
+  memory.progress = progress(6)
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  expect(await text()).toMatch(/Lesson 5: K M U R E S /)
+})
+
+test('a store written by a newer version is left alone; the session still works', async ($, on) => {
+  const { memory, text } = await start($, on, { stored: { prefs: { v: 2, future: true }, progress: { v: 2, future: true } } })
+  expect((await morse($, 'speed 18')).text).toBe('Speed: 18 WPM.')
+  await morse($, 'mode silent')
+  await morse($, 'reset confirm')
+  expect(memory.prefs).toEqual({ v: 2, future: true }); expect(memory.progress).toEqual({ v: 2, future: true })
+  expect(await text()).toMatch(/18 WPM · silent/)
+})
+
+test('a status change and a command at the same moment both land', async ($, on) => {
+  const { world, pane, text } = await start($, on)
+  world.panes = [pane({ isFocused: true })]
+  await Promise.all([$.session.state({ status: 'busy' }), morse($, 'mode silent')])
+  await $.session.state({ status: 'idle' })
+  const drawn = await text()
+  expect(drawn).toMatch(/Claude is done/)                   // the status was not written over by the command
+  expect(drawn).toMatch(/· silent ·/)                       // nor the mode by the status
 })

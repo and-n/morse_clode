@@ -2,11 +2,11 @@ import { expect, mock, test } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
 import type { On } from 'claude-code'
 import { newProgress } from '../src/course'
-import { loadPrefs, loadProgress, saveProgressValue } from '../src/prefs'
+import { loadPrefs, loadProgress, savePrefsValue, saveProgressValue } from '../src/prefs'
 import { memoryStore } from './testkit'
 
-async function startSession($: Engine, on: On, stored: Record<string, unknown> = {}) {
-  const memory = memoryStore(on, stored)
+async function startSession($: Engine, on: On, stored: Record<string, unknown> = {}, control = { failWrites: false }) {
+  const memory = memoryStore(on, stored, control)
   mock.clock(on)
   on('command.register', () => ({ value: { command: 'morse' } }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
@@ -63,4 +63,24 @@ test('/morse groups on and off persist; anything else shows the usage', async ($
   expect(await morse('groups on')).toMatch(/pairs/)
   expect(loadPrefs(memory.prefs).ladder).toBe(true)
   expect(await morse('groups maybe')).toContain('Usage: /morse')
+})
+test('a pref change keeps what another session saved meanwhile', async ($, on) => {
+  const { memory, morse } = await startSession($, on)
+  await morse('speed 18')
+  memory.prefs = savePrefsValue({ ...loadPrefs(memory.prefs), autoOpen: false })   // another session: /morse auto off
+  await morse('groups off')                                                         // a pref command
+  expect(loadPrefs(memory.prefs).autoOpen).toBe(false)
+  memory.prefs = savePrefsValue({ ...loadPrefs(memory.prefs), wpm: 22 })            // another session: faster
+  await morse('mode silent')                                                        // a trainer step
+  const prefs = loadPrefs(memory.prefs)
+  expect(prefs.wpm).toBe(22); expect(prefs.autoOpen).toBe(false); expect(prefs.mode).toBe('silent'); expect(prefs.ladder).toBe(false)
+})
+test('a change kept only in the session after a failed write survives the next one', async ($, on) => {
+  const control = { failWrites: false }
+  const { memory, morse } = await startSession($, on, {}, control)
+  control.failWrites = true
+  expect(await morse('speed 18')).toContain('18 WPM')          // the write fails; the session keeps 18
+  control.failWrites = false
+  await morse('auto off')
+  expect(loadPrefs(memory.prefs).wpm).toBe(18); expect(loadPrefs(memory.prefs).autoOpen).toBe(false)
 })
