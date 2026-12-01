@@ -28,3 +28,10 @@ export function nextChar(p: Progress, recent: string[], random: () => number): s
   }
   return candidates.at(-1) ?? newest
 }
+
+/** `length` characters drawn one by one with `nextChar`; the two characters before the group count too. */
+export function nextGroup(p: Progress, recent: string[], random: () => number, length: number): string {
+  const drawn = recent.slice(-2)
+  for (let i = 0; i < length; i++) drawn.push(nextChar(p, drawn.slice(-2), random))
+  return drawn.slice(-length).join('')
+}

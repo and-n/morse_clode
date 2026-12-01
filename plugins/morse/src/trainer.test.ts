@@ -18,6 +18,7 @@ const exerciseOn = (target: string | null, mode: Mode = 'ear', prefs: Partial<Pr
   return { state, prefs: p, progress, effects: [], handled: true }
 }
 const withProgress = (step: Step, patch: Partial<Progress>): Step => ({ ...step, progress: { ...step.progress, ...patch } })
+const withState = (step: Step, patch: Partial<Step['state']>): Step => ({ ...step, state: { ...step.state, ...patch } })
 const press = (step: Step, ...keys: string[]): Step => {
   let s = step
   for (const key of keys) s = pressKey(s.state, { key }, ctxOf(s))
@@ -127,4 +128,84 @@ test('the timer advances only while the pane has the focus', () => {
   const away = autoAdvance(answered.state, ctxOf(answered), false)
   expect(away.state.awaitingNext).toBe(true); expect(away.effects).toEqual([])
   expect(autoAdvance(answered.state, ctxOf(answered), true).state.awaitingNext).toBe(false)
+})
+
+// Koch groups.
+const lower = (text: string) => [...text].map(c => c.toLowerCase())
+
+test('two singles, then a group, played whole', () => {
+  let s = press(withState(exerciseOn('K'), { sinceGroup: 2 }), 'k', 'return')
+  const group = s.state.target ?? ''
+  expect(group.length).toBe(5)
+  expect(s.effects).toContainEqual({ type: 'play', text: group })
+  expect(s.state.sinceGroup).toBe(0)
+  s = press(s, ...lower(group), 'return')
+  expect(s.state.target?.length).toBe(1); expect(s.state.sinceGroup).toBe(1)
+  s = press(s, ...lower(s.state.target ?? ''), 'return')
+  expect(s.state.target?.length).toBe(1); expect(s.state.sinceGroup).toBe(2)
+  s = press(s, ...lower(s.state.target ?? ''), 'return')
+  expect(s.state.target?.length).toBe(5)
+})
+test('silent mode never brings a group', () => {
+  const s = press(withState(exerciseOn('R', 'silent'), { sinceGroup: 2 }), '.', '-', '.', 'return', 'return')
+  expect(s.state.target?.length).toBe(1)
+})
+test('the exercise after a card is a single', () => {
+  const onCard = withProgress(withState(exerciseOn(null), { screen: 'card', card: 'M', sinceGroup: 2 }), { introduced: 1 })
+  const s = press(onCard, 'm')
+  expect(s.state.screen).toBe('exercise'); expect(s.state.target?.length).toBe(1)
+})
+test('a group: letters fill in, backspace erases, the fifth submits', () => {
+  const typing = press(exerciseOn('KMMKM'), 'k', 'm', 'k', 'backspace', 'm')
+  expect(typing.state.typed).toBe('KMM'); expect(typing.state.awaitingNext).toBe(false)
+  const s = press(typing, 'л', 'm')                        // Russian layout: л is K
+  expect(s.state.feedback).toEqual({ kind: 'group', expected: 'KMMKM', typed: 'KMMKM', hinted: false })
+  expect(s.state.awaitingNext).toBe(true)
+  expect(s.effects.filter(e => e.type === 'saveAnswer').length).toBe(5)
+  expect(s.progress.window).toEqual(Array(5).fill('correct'))
+  expect(s.progress.stats.K?.ear.correct).toBe(2); expect(s.progress.stats.M?.ear.correct).toBe(3)
+  expect(s.effects).toContainEqual({ type: 'scheduleNext', ms: 400 })
+})
+test('a wrong group records each position, replays the group and waits for it', () => {
+  const s = press(exerciseOn('KMMKM'), 'k', 'm', 'k', 'k', 'm')
+  expect(s.progress.window).toEqual(['correct', 'correct', 'wrong', 'correct', 'correct'])
+  expect(s.effects).toContainEqual({ type: 'saveAnswer', char: 'M', mode: 'ear', outcome: 'wrong' })
+  expect(s.effects).toContainEqual({ type: 'play', text: 'KMMKM' })
+  expect(s.effects).toContainEqual({ type: 'scheduleNext', ms: 4580 })   // 51 units at 80 ms, plus 500
+})
+test('Enter submits a group early; missing letters are wrong; empty Enter does nothing', () => {
+  expect(press(exerciseOn('KMMKM'), 'return').effects).toEqual([])
+  expect(press(exerciseOn('KMMKM'), 'backspace').state.typed).toBe('')
+  const s = press(exerciseOn('KMMKM'), 'k', 'm', 'return')
+  expect(s.state.feedback).toEqual({ kind: 'group', expected: 'KMMKM', typed: 'KM', hinted: false })
+  expect(s.progress.window).toEqual(['correct', 'correct', 'wrong', 'wrong', 'wrong'])
+})
+test('the cheat strip makes the whole group hinted', () => {
+  const s = press(exerciseOn('KMMKM'), 'tab', 'tab', 'k', 'm', 'm', 'k', 'm')
+  expect(s.state.feedback).toEqual({ kind: 'group', expected: 'KMMKM', typed: 'KMMKM', hinted: true })
+  expect(s.progress.window).toEqual([])
+  expect(s.progress.stats.M?.ear.hinted).toBe(3)
+})
+test('switching to silent replaces an unanswered group with a single', () => {
+  const s = press(exerciseOn('KMMKM'), 'k', 'right')
+  expect(s.prefs.mode).toBe('silent'); expect(s.state.target?.length).toBe(1); expect(s.state.typed).toBe('')
+  expect(s.effects).toContainEqual({ type: 'savePrefs' })
+  expect(s.progress.window).toEqual([])
+})
+test('a group on screen in silent mode is still answered by letters', () => {
+  const s = press(exerciseOn('KMMKM', 'silent'), '.', 'k', 'm', 'm', 'k', 'm')
+  expect(s.state.feedback).toEqual({ kind: 'group', expected: 'KMMKM', typed: 'KMMKM', hinted: false })
+  expect(Object.keys(s.progress.stats).sort()).toEqual(['K', 'M'])
+  expect(s.effects.some(e => e.type === 'play')).toBe(false)
+})
+test('an unlock mid-group: the rest goes to the fresh window, the card comes next', () => {
+  const nearly = withProgress(exerciseOn('KMMKM'), { window: Array(17).fill('correct') })
+  const s = press(nearly, 'k', 'm', 'm', 'k', 'm')
+  expect(s.progress.unlocked).toBe(3); expect(s.progress.window).toEqual(['correct', 'correct'])
+  expect(press(s, 'return').state.card).toBe('U')
+})
+test('a hinted wrong single that replays waits for the replay', () => {
+  const s = press(exerciseOn('K'), 'tab', 'm')
+  expect(s.effects).toContainEqual({ type: 'play', text: 'K' })
+  expect(s.effects).toContainEqual({ type: 'scheduleNext', ms: 1500 })
 })

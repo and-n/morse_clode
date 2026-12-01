@@ -2,7 +2,7 @@
 // effects out. Effects are carried out by hooks/actions.ts.
 
 import { recordAnswer, type Mode, type Outcome, type Progress } from './course'
-import { nextChar } from './generator'
+import { nextChar, nextGroup } from './generator'
 import { normalizeKey } from './layout'
 import { codeOf, KOCH_ORDER, segments } from './morse'
 
@@ -13,6 +13,13 @@ export const MAX_WPM = 30
 export const NOTICE_LAYOUT = 'Switch the keyboard layout to EN'
 export const NOTICE_NO_SOUND = 'Sound unavailable — silent mode'
 const MAX_CODE_LENGTH = 6
+/** A Koch group: this many characters, played as one clip and typed letter by letter. */
+export const GROUP_LENGTH = 5
+/** By ear, every third exercise is a group (two singles, then a group). */
+export const GROUP_EVERY = 3
+
+/** Whether an exercise's target is a group rather than one character. */
+export const isGroup = (target: string | null): boolean => target !== null && target.length > 1
 
 export type ClaudeStatus = 'busy' | 'done' | 'waiting' | 'unknown'
 
@@ -20,16 +27,19 @@ export type Feedback =
   | { kind: 'correct' }
   | { kind: 'wrong'; expected: string; answered: string }
   | { kind: 'hinted'; correct: boolean }
+  | { kind: 'group'; expected: string; typed: string; hinted: boolean }
   | null
 
 export type TrainerState = {
   screen: 'intro' | 'card' | 'exercise'
   /** The character being introduced on a card. */
   card: string | null
-  /** The character of the current exercise; `null` before the first one. */
+  /** The current exercise: one character, or a group; `null` before the first one. */
   target: string | null
-  /** The code typed so far in silent mode. */
+  /** The code typed so far in silent mode; the letters typed so far in a group. */
   typed: string
+  /** Single exercises since the last group or card. */
+  sinceGroup: number
   hintOpen: boolean
   /** The cheat strip was open at some point during this exercise: its answer counts as hinted. */
   hintUsed: boolean
@@ -61,6 +71,7 @@ export function initialState(prefs: Prefs, progress: Progress): TrainerState {
     card: needsCard ? KOCH_ORDER.charAt(progress.introduced) : null,
     target: null,
     typed: '',
+    sinceGroup: 0,
     hintOpen: false,
     hintUsed: false,
     feedback: null,
@@ -129,10 +140,21 @@ export function pressKey(s: TrainerState, input: { key: string }, ctx: Ctx): Ste
   // Exercise screen.
   if (key === 'return') {
     if (s.target === null || s.awaitingNext) return advance(s, ctx)
+    if (isGroup(s.target)) return s.typed === '' ? step(s, ctx) : answerGroup(s, ctx, s.typed)
     if (ctx.prefs.mode === 'silent' && s.typed !== '') return answer(s, ctx, s.typed === codeOf(s.target), s.typed)
     return step(s, ctx)
   }
   if (s.target === null || s.awaitingNext) return step(s, ctx)
+
+  // A group is typed letter by letter, whatever the mode (a failed clip can switch to silent mid-group).
+  if (isGroup(s.target)) {
+    if (key === 'backspace' || key === 'delete') return step({ ...s, typed: s.typed.slice(0, -1) }, ctx)
+    const mapped = normalizeKey(key)
+    if (mapped.kind === 'unmappable') return step({ ...s, notice: NOTICE_LAYOUT }, ctx)
+    if (mapped.kind !== 'char' || codeOf(mapped.char) === undefined) return step(s, ctx)
+    const typed = s.typed + mapped.char
+    return typed.length >= s.target.length ? answerGroup(s, ctx, typed) : step({ ...s, typed, notice: null }, ctx)
+  }
 
   if (ctx.prefs.mode === 'silent') {
     // macOS terminals may send Backspace as `delete`.
@@ -174,6 +196,35 @@ function answer(s: TrainerState, ctx: Ctx, correct: boolean, answered: string): 
   }
 }
 
+/**
+ * Scores a group position by position: each character is one by-ear answer (all hinted if the
+ * cheat strip was opened during the group). Letters not typed are wrong. A wrong group plays again.
+ */
+function answerGroup(s: TrainerState, ctx: Ctx, typed: string): Step {
+  const expected = s.target ?? ''
+  const hinted = s.hintOpen || s.hintUsed
+  let progress = ctx.progress
+  let allRight = true
+  const effects: Effect[] = []
+  for (const [i, char] of [...expected].entries()) {
+    const correct = typed.charAt(i) === char
+    if (!correct) allRight = false
+    const outcome: Outcome = hinted ? 'hinted' : correct ? 'correct' : 'wrong'
+    progress = recordAnswer(progress, char, 'ear', outcome, ctx.today).progress
+    effects.push({ type: 'saveAnswer', char, mode: 'ear', outcome })
+  }
+  const replayMs = !allRight && canPlay(s, ctx.prefs) ? clipMs(expected, ctx.prefs.wpm) : 0
+  if (replayMs > 0) effects.push({ type: 'play', text: expected })
+  if (!s.pausedByClaude) effects.push({ type: 'scheduleNext', ms: nextDelay(allRight ? 'correct' : 'wrong', replayMs) })
+  return {
+    state: { ...s, typed, feedback: { kind: 'group', expected, typed, hinted }, awaitingNext: true, notice: null },
+    prefs: ctx.prefs,
+    progress,
+    effects,
+    handled: true,
+  }
+}
+
 /** How long a clip of `text` lasts at `wpm`, in milliseconds. */
 function clipMs(text: string, wpm: number): number {
   const parts = segments(text, wpm)
@@ -181,9 +232,10 @@ function clipMs(text: string, wpm: number): number {
   return last === undefined ? 0 : Math.round((last.start + last.duration) * 1000)
 }
 
-/** 400 ms after a right or hinted answer; after a wrong one, 1.5 s — or the replay plus half a second. */
+/** After a replay, at least 1.5 s and the replay plus half a second; else 1.5 s after a wrong answer, 400 ms after any other. */
 function nextDelay(outcome: Outcome, replayMs: number): number {
-  return outcome === 'wrong' ? Math.max(1500, replayMs + 500) : 400
+  if (replayMs > 0) return Math.max(1500, replayMs + 500)
+  return outcome === 'wrong' ? 1500 : 400
 }
 
 /** The next card if a character still needs its introduction, else the next exercise. */
@@ -195,12 +247,15 @@ export function advance(s: TrainerState, ctx: Ctx): Step {
   if (p.introduced < p.unlocked) {
     const card = KOCH_ORDER.charAt(p.introduced)
     const effects: Effect[] = canPlay(s, ctx.prefs) ? [{ type: 'play', text: `${card} ${card} ${card}` }] : []
-    return step({ ...cleared, screen: 'card', card, target: null }, ctx, effects)
+    return step({ ...cleared, screen: 'card', card, target: null, sinceGroup: 0 }, ctx, effects)
   }
-  const target = nextChar(p, s.recent, ctx.random)
-  const recent = [...s.recent, target].slice(-2)
+  // By ear, after two singles comes a group; never straight after a card.
+  const group = s.screen === 'exercise' && canPlay(s, ctx.prefs) && s.sinceGroup >= GROUP_EVERY - 1
+  const target = group ? nextGroup(p, s.recent, ctx.random, GROUP_LENGTH) : nextChar(p, s.recent, ctx.random)
+  const recent = [...s.recent, ...target].slice(-2)
+  const sinceGroup = group ? 0 : s.sinceGroup + 1
   const effects: Effect[] = canPlay(s, ctx.prefs) ? [{ type: 'play', text: target }] : []
-  return step({ ...cleared, screen: 'exercise', card: null, target, recent }, ctx, effects)
+  return step({ ...cleared, screen: 'exercise', card: null, target, recent, sinceGroup }, ctx, effects)
 }
 
 /**
@@ -235,6 +290,11 @@ function changeSpeed(s: TrainerState, ctx: Ctx, delta: number): Step {
 function toggleMode(s: TrainerState, ctx: Ctx): Step {
   const mode: Mode = ctx.prefs.mode === 'ear' ? 'silent' : 'ear'
   if (mode === 'ear' && !s.soundAvailable) return step({ ...s, notice: NOTICE_NO_SOUND }, ctx)
+  if (isGroup(s.target) && !s.awaitingNext) {
+    // Groups are by ear: an unanswered one gives way to a fresh single exercise.
+    const fresh = advance({ ...s, sinceGroup: 0 }, { ...ctx, prefs: { ...ctx.prefs, mode } })
+    return { ...fresh, effects: [{ type: 'savePrefs' }, ...fresh.effects] }
+  }
   const next = { ...s, typed: '', notice: null }
   return { ...step(next, { ...ctx, prefs: { ...ctx.prefs, mode } }), effects: [{ type: 'savePrefs' }] }
 }

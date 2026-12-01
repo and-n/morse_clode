@@ -19,12 +19,14 @@ export type MorseTrainer = {
   card: string | null
   target: string | null
   typed: string
+  sinceGroup: number
   hintOpen: boolean
   hintUsed: boolean
   feedback:
     | { kind: 'correct' }
     | { kind: 'wrong'; expected: string; answered: string }
     | { kind: 'hinted'; correct: boolean }
+    | { kind: 'group'; expected: string; typed: string; hinted: boolean }
     | null
   awaitingNext: boolean
   pausedByClaude: boolean
