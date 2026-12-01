@@ -76,7 +76,7 @@ You answer **in the Morse pane, not in the chat prompt**. The pane takes your ke
 3. **Meet K and M.** Each new character starts with a card that shows its code and plays it; press that character to begin.
 4. **Answer.**
    - *By ear* (the default): a character plays — press its key, e.g. `K`. No `Enter` needed. `Space` plays it again.
-   - *A group* (every third exercise by ear): five characters play as one stream — type all five, e.g. `KMMKM`. The fifth letter checks the group; `Enter` checks it early (letters not typed count as wrong). A wrong group plays again, with the codes of the characters you missed.
+   - *A group* (every third exercise by ear): five characters play as one stream — type all five, e.g. `KMMKM`. The fifth character checks the group; `Enter` checks it early (characters not typed count as wrong). A dropped or extra character costs only that one. A wrong group plays again, with the codes of the characters you missed.
    - *Silent* (switch with `←` / `→`): a character is shown — type its code with `.` (dot) and `-` (dash), e.g. `-.-` for K, then press `Enter`.
 5. **Stuck?** `Tab` shows the codes of the lesson's characters. Answers given with them open don't count toward the next character.
 6. **Go back to the chat** with `Esc` whenever you like. When Claude is done or waiting for you, the pane says so and stops handing out exercises; press `Enter` in the pane to keep practising.
@@ -87,9 +87,9 @@ You answer **in the Morse pane, not in the chat prompt**. The pane takes your ke
 
 | Key | Action |
 | --- | --- |
-| a letter or digit | your answer (by ear); in a group, the next letter |
+| a letter or digit | your answer (by ear); in a group, the next character |
 | `.` `-` `Backspace` `Enter` | type and submit a code (silent) |
-| `Backspace` `Enter` | erase a letter / check a group early |
+| `Backspace` `Enter` | erase a character / check a group early |
 | `Space` | play the character again |
 | `Tab` or `?` | show the codes of the lesson's characters |
 | `↑` / `↓` | faster / slower |

@@ -21,6 +21,7 @@ export type MorseTrainer = {
   typed: string
   sinceGroup: number
   exercise: number
+  nextAt: number | null
   hintOpen: boolean
   hintUsed: boolean
   feedback:

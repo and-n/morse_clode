@@ -6,7 +6,7 @@ import {
 } from './trainer'
 
 const lcg = (seed: number) => () => ((seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296)
-const ctxOf = (step: Step): Ctx => ({ prefs: step.prefs, progress: step.progress, today: '2026-12-01', random: lcg(7) })
+const ctxOf = (step: Step, now = 0): Ctx => ({ prefs: step.prefs, progress: step.progress, today: '2026-12-01', now, random: lcg(7) })
 const start = (): Step => {
   const prefs = DEFAULT_PREFS, progress = newProgress()
   return { state: initialState(prefs, progress), prefs, progress, effects: [], handled: true }
@@ -72,10 +72,10 @@ test('unmappable key → layout notice, nothing recorded; escape is not taken', 
 })
 test('Claude done: pause, OK only when focused, no auto-advance until Enter', () => {
   const answered = press(exerciseOn('K', 'ear', {}, 'busy'), 'k')
-  const done = claudeChanged(answered.state, 'idle', true, ctxOf(answered))
+  const done = claudeChanged(answered.state, 'idle', true, ctxOf(answered), false)
   expect(done.state.claude).toBe('done'); expect(done.state.pausedByClaude).toBe(true)
   expect(done.effects).toContainEqual({ type: 'play', text: 'OK' })
-  expect(claudeChanged(answered.state, 'idle', false, ctxOf(answered)).effects).toEqual([])
+  expect(claudeChanged(answered.state, 'idle', false, ctxOf(answered), false).effects).toEqual([])
   expect(autoAdvance(done.state, ctxOf(done), true, done.state.exercise).state.awaitingNext).toBe(true)
   expect(press(done, 'return').state.awaitingNext).toBe(false)
 })
@@ -107,10 +107,10 @@ test('a strip left open hints the next exercise from its start', () => {
   expect(s.state.hintOpen).toBe(true); expect(s.state.hintUsed).toBe(true)
 })
 test('an answer given while paused resumes when Claude gets busy again', () => {
-  const paused = claudeChanged(exerciseOn('K', 'ear', {}, 'busy').state, 'idle', false, ctxOf(exerciseOn('K')))
+  const paused = claudeChanged(exerciseOn('K', 'ear', {}, 'busy').state, 'idle', false, ctxOf(exerciseOn('K')), false)
   const answered = press({ ...exerciseOn('K'), state: paused.state }, 'k')
   expect(answered.effects.some(e => e.type === 'scheduleNext')).toBe(false)
-  const busy = claudeChanged(answered.state, 'busy', false, ctxOf(answered))
+  const busy = claudeChanged(answered.state, 'busy', false, ctxOf(answered), false)
   expect(busy.effects).toContainEqual({ type: 'scheduleNext', ms: 400 })
 })
 test('the wrong-answer pause outlasts the replay at slow speed', () => {
@@ -205,9 +205,9 @@ test('an unlock mid-group: the rest goes to the fresh window, the card comes nex
   expect(press(s, 'return').state.card).toBe('U')
 })
 test('a hinted wrong single that replays waits for the replay', () => {
-  const s = press(exerciseOn('K'), 'tab', 'm')
+  const s = press(exerciseOn('K', 'ear', { wpm: 5 }), 'tab', 'm')
   expect(s.effects).toContainEqual({ type: 'play', text: 'K' })
-  expect(s.effects).toContainEqual({ type: 'scheduleNext', ms: 1500 })
+  expect(s.effects).toContainEqual({ type: 'scheduleNext', ms: 2660 })   // K at 5 WPM: 9 units of 240 ms, plus 500
 })
 
 // Final review fixes.
@@ -242,4 +242,24 @@ test('a timer from an earlier exercise does not move a later one on', () => {
   expect(next.state.awaitingNext).toBe(true)
   expect(autoAdvance(next.state, ctxOf(next), true, stale).state.awaitingNext).toBe(true)
   expect(autoAdvance(next.state, ctxOf(next), true, next.state.exercise).state.awaitingNext).toBe(false)
+})
+
+// Deferred minors.
+test('switching mode after a group is answered keeps what was typed', () => {
+  const s = press(exerciseOn('KMMKM'), 'k', 'm', 'k', 'k', 'm', 'right')
+  expect(s.prefs.mode).toBe('silent'); expect(s.state.typed).toBe('KMKKM')
+})
+test('Claude getting busy again waits out a replay still playing', () => {
+  const base = exerciseOn('KMMKM', 'ear', {}, 'busy')
+  let s: Step = { ...base, state: claudeChanged(base.state, 'idle', false, ctxOf(base), false).state }
+  for (const key of ['k', 'm', 'k', 'k', 'm']) s = pressKey(s.state, { key }, ctxOf(s, 1000))  // wrong: due at 1000 + 4580
+  expect(s.effects.some(e => e.type === 'scheduleNext')).toBe(false)
+  expect(claudeChanged(s.state, 'busy', false, ctxOf(s, 3000), false).effects).toContainEqual({ type: 'scheduleNext', ms: 2580 })
+  expect(claudeChanged(s.state, 'busy', false, ctxOf(s, 60000), false).effects).toContainEqual({ type: 'scheduleNext', ms: 400 })
+})
+test('no "OK" over a clip that is still playing', () => {
+  const answered = press(exerciseOn('KMMKM', 'ear', {}, 'busy'), 'k', 'm', 'k', 'k', 'm')
+  const done = claudeChanged(answered.state, 'idle', true, ctxOf(answered), true)
+  expect(done.effects).toEqual([]); expect(done.state.pausedByClaude).toBe(true)
+  expect(claudeChanged(answered.state, 'idle', true, ctxOf(answered), false).effects).toContainEqual({ type: 'play', text: 'OK' })
 })

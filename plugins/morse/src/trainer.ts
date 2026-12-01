@@ -42,6 +42,8 @@ export type TrainerState = {
   sinceGroup: number
   /** Counts the screens shown, so a timer set for one exercise never moves a later one on. */
   exercise: number
+  /** When the answered exercise is due to move on (engine clock, ms); `null` before an answer. */
+  nextAt: number | null
   hintOpen: boolean
   /** The cheat strip was open at some point during this exercise: its answer counts as hinted. */
   hintUsed: boolean
@@ -63,7 +65,7 @@ export type Effect =
   | { type: 'saveProgress' }
   | { type: 'scheduleNext'; ms: number }
 
-export type Ctx = { prefs: Prefs; progress: Progress; today: string; random: () => number }
+export type Ctx = { prefs: Prefs; progress: Progress; today: string; now: number; random: () => number }
 export type Step = { state: TrainerState; prefs: Prefs; progress: Progress; effects: Effect[]; handled: boolean }
 
 export function initialState(prefs: Prefs, progress: Progress): TrainerState {
@@ -75,6 +77,7 @@ export function initialState(prefs: Prefs, progress: Progress): TrainerState {
     typed: '',
     sinceGroup: 0,
     exercise: 0,
+    nextAt: null,
     hintOpen: false,
     hintUsed: false,
     feedback: null,
@@ -189,9 +192,10 @@ function answer(s: TrainerState, ctx: Ctx, correct: boolean, answered: string): 
   const effects: Effect[] = [{ type: 'saveAnswer', char: target, mode, outcome }]
   const replays = !correct && canPlay(s, ctx.prefs)
   if (replays) effects.push({ type: 'play', text: target })
-  if (!s.pausedByClaude) effects.push({ type: 'scheduleNext', ms: nextDelay(outcome, replays ? clipMs(target, ctx.prefs.wpm) : 0) })
+  const ms = nextDelay(outcome, replays ? clipMs(target, ctx.prefs.wpm) : 0)
+  if (!s.pausedByClaude) effects.push({ type: 'scheduleNext', ms })
   return {
-    state: { ...s, feedback, awaitingNext: true, notice: null },
+    state: { ...s, feedback, awaitingNext: true, notice: null, nextAt: ctx.now + ms },
     prefs: ctx.prefs,
     progress,
     effects,
@@ -244,9 +248,13 @@ function answerGroup(s: TrainerState, ctx: Ctx, typed: string): Step {
   }
   const replayMs = !allRight && canPlay(s, ctx.prefs) ? clipMs(expected, ctx.prefs.wpm) : 0
   if (replayMs > 0) effects.push({ type: 'play', text: expected })
-  if (!s.pausedByClaude) effects.push({ type: 'scheduleNext', ms: nextDelay(allRight ? 'correct' : 'wrong', replayMs) })
+  const ms = nextDelay(allRight ? 'correct' : 'wrong', replayMs)
+  if (!s.pausedByClaude) effects.push({ type: 'scheduleNext', ms })
   return {
-    state: { ...s, typed, feedback: { kind: 'group', expected, typed, hinted }, awaitingNext: true, notice: null },
+    state: {
+      ...s, typed, feedback: { kind: 'group', expected, typed, hinted }, awaitingNext: true, notice: null,
+      nextAt: ctx.now + ms,
+    },
     prefs: ctx.prefs,
     progress,
     effects,
@@ -271,7 +279,7 @@ function nextDelay(outcome: Outcome, replayMs: number): number {
 export function advance(s: TrainerState, ctx: Ctx): Step {
   const cleared = {
     ...s, typed: '', feedback: null, awaitingNext: false, pausedByClaude: false, notice: null, hintUsed: s.hintOpen,
-    exercise: s.exercise + 1,
+    exercise: s.exercise + 1, nextAt: null,
   }
   const p = ctx.progress
   if (p.introduced < p.unlocked) {
@@ -298,18 +306,22 @@ export function autoAdvance(s: TrainerState, ctx: Ctx, paneFocused: boolean, exe
   return current && s.awaitingNext && !s.pausedByClaude && paneFocused ? advance(s, ctx) : step(s, ctx)
 }
 
-/** Claude's session status changed. */
+/**
+ * Claude's session status changed. `soundPlaying`: a clip is still sounding, so "OK" would cut it
+ * off and run on from it (─── ─·─ sounds like more characters); the banner says it instead.
+ */
 export function claudeChanged(
-  s: TrainerState, status: 'busy' | 'waiting' | 'idle', paneFocused: boolean, ctx: Ctx,
+  s: TrainerState, status: 'busy' | 'waiting' | 'idle', paneFocused: boolean, ctx: Ctx, soundPlaying: boolean,
 ): Step {
   const claude: ClaudeStatus = status === 'idle' ? 'done' : status
   if (claude === 'busy') {
-    // An answer given during the pause has no timer yet: give it one.
-    const effects: Effect[] = s.pausedByClaude && s.awaitingNext ? [{ type: 'scheduleNext', ms: nextDelay('correct', 0) }] : []
+    // An answer given during the pause has no timer yet: give it what is left of its delay.
+    const ms = Math.max(nextDelay('correct', 0), (s.nextAt ?? 0) - ctx.now)
+    const effects: Effect[] = s.pausedByClaude && s.awaitingNext ? [{ type: 'scheduleNext', ms }] : []
     return step({ ...s, claude, pausedByClaude: false }, ctx, effects)
   }
   if (s.claude !== 'busy') return step({ ...s, claude }, ctx)
-  const effects: Effect[] = paneFocused && canPlay(s, ctx.prefs) ? [{ type: 'play', text: 'OK' }] : []
+  const effects: Effect[] = paneFocused && canPlay(s, ctx.prefs) && !soundPlaying ? [{ type: 'play', text: 'OK' }] : []
   return step({ ...s, claude, pausedByClaude: true }, ctx, effects)
 }
 
@@ -335,7 +347,8 @@ export function setMode(s: TrainerState, ctx: Ctx, mode: Mode): Step {
     const fresh = advance({ ...s, sinceGroup: 0 }, changed)
     return { ...fresh, effects: [{ type: 'savePrefs' }, ...fresh.effects] }
   }
-  return { ...step({ ...s, typed: '', notice: null }, changed), effects: [{ type: 'savePrefs' }] }
+  // An answered exercise keeps what was typed on screen until the next one.
+  return { ...step({ ...s, typed: s.awaitingNext ? s.typed : '', notice: null }, changed), effects: [{ type: 'savePrefs' }] }
 }
 
 /** No player (not macOS, or `afplay` failed): silent mode from now on, and say so. */

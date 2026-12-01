@@ -18,7 +18,7 @@ const PANE = {
   },
 } as const
 
-type Options = { fullscreen?: boolean; placed?: boolean; audio?: 'ok' | 'reject'; platform?: 'macos' | 'windows' | 'wsl' | 'linux' | 'unknown' }
+type Options = { fullscreen?: boolean; placed?: boolean; audio?: 'ok' | 'reject' | 'hang'; platform?: 'macos' | 'windows' | 'wsl' | 'linux' | 'unknown' }
 
 /** Starts a session with the store, panes, status and audio answered by the test. */
 async function start($: Engine, on: On, options: Options = {}) {
@@ -41,8 +41,10 @@ async function start($: Engine, on: On, options: Options = {}) {
     statuses.push(e.text)
     return { value: undefined }
   })
-  // Left unanswered, `$.audio.play` rejects, as it does where there is no player.
-  if (audio === 'ok') on('audio.play', () => ({ value: undefined }))
+  // Left unanswered, `$.audio.play` rejects, as it does where there is no player; 'hang' keeps every clip playing.
+  const plays = { count: 0 }
+  if (audio === 'ok') on('audio.play', () => { plays.count++; return { value: undefined } })
+  if (audio === 'hang') on('audio.play', () => { plays.count++; return new Promise<never>(() => {}) })
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   const status = await $.ui.mount({
     plugin: 'morse', surface: 'terminal', component: 'StatusLine',
@@ -58,7 +60,7 @@ async function start($: Engine, on: On, options: Options = {}) {
     await ui.unmount()
     return all
   }
-  return { memory, opens, statuses, world, pane, text }
+  return { memory, opens, statuses, world, pane, text, plays }
 }
 
 
@@ -136,4 +138,25 @@ test('the pane shows how to focus it only while it lacks the focus', async ($, o
   }
   expect(await draw(false)).toMatch(/Ctrl\+X Tab or click here/)
   expect(await draw(true)).not.toMatch(/Ctrl\+X Tab/)
+})
+
+test('no "OK" while a clip is still playing', async ($, on) => {
+  const { world, pane, plays } = await start($, on, { audio: 'hang' })
+  await $.session.state({ status: 'busy' })
+  world.panes = [pane({ isFocused: true })]
+  await $.session.state({ status: 'idle' })                 // "OK" starts, and keeps playing
+  expect(plays.count).toBe(1)
+  await $.session.state({ status: 'busy' })
+  await $.session.state({ status: 'idle' })                 // done again while the first clip plays
+  expect(plays.count).toBe(1)
+})
+
+test('"OK" again once the clip before it has ended', async ($, on) => {
+  const { world, pane, plays } = await start($, on)
+  await $.session.state({ status: 'busy' })
+  world.panes = [pane({ isFocused: true })]
+  await $.session.state({ status: 'idle' })
+  await $.session.state({ status: 'busy' })
+  await $.session.state({ status: 'idle' })
+  expect(plays.count).toBe(2)
 })

@@ -32,7 +32,7 @@ function emptySession(): Session {
 
 // Change the shape tag whenever `Session` changes: a value an older version stored is then
 // read as the initial value instead of being misread.
-export const sessionAtom = atom({ plugin: 'morse', key: 'session' } as const, emptySession(), { shape: 'session-3' })
+export const sessionAtom = atom({ plugin: 'morse', key: 'session' } as const, emptySession(), { shape: 'session-4' })
 
 /** The session as the pane draws it. */
 export function readSession($: Engine): Promise<Session> {
@@ -56,7 +56,8 @@ export async function loadSession($: Engine): Promise<void> {
 
 async function context($: Engine, session: Session, freshProgress = false): Promise<Ctx> {
   const progress = freshProgress ? loadProgress(await $.store.get(PROGRESS_KEY)) : session.progress
-  return { prefs: session.prefs, progress, today: localDate(new Date(await $.clock.now())), random: Math.random }
+  const now = await $.clock.now()
+  return { prefs: session.prefs, progress, today: localDate(new Date(now)), now, random: Math.random }
 }
 
 /**
@@ -74,7 +75,7 @@ export async function handleKey($: Engine, key: { key: string }): Promise<boolea
 /** Claude's session status changed. */
 export async function handleClaude($: Engine, status: 'busy' | 'waiting' | 'idle', paneFocused: boolean): Promise<void> {
   const session = await read($, sessionAtom)
-  await applyStep($, claudeChanged(session.trainer, status, paneFocused, await context($, session)))
+  await applyStep($, claudeChanged(session.trainer, status, paneFocused, await context($, session), currentClip !== undefined))
 }
 
 /** The timer after an answer to `exercise`: the next exercise, unless paused for Claude or already moved on. */
@@ -108,15 +109,23 @@ export async function applyStep($: Engine, step: Step): Promise<void> {
   }
 }
 
-// The clip playing now; a new clip stops it, since `$.audio.play` plays clips on top of each other.
+// The clip playing now, until it ends; a new clip stops it, since `$.audio.play` plays clips on
+// top of each other.
 let currentClip: AbortController | undefined
 
 function play($: Engine, text: string, wpm: number): void {
   currentClip?.abort()
   const clip = new AbortController()
   currentClip = clip
+  const ended = () => {
+    if (currentClip === clip) currentClip = undefined
+  }
   $.audio.play({ base64: wavBase64(text, wpm), mime: 'audio/wav' }, { signal: clip.signal })
-    .catch(() => (clip.signal.aborted ? undefined : soundUnavailable($)))
+    .then(ended, error => {
+      ended()
+      if (!clip.signal.aborted) throw error
+    })
+    .catch(() => soundUnavailable($))
     .catch(() => {}) // the session may be gone by the time a clip fails
 }
 
@@ -178,7 +187,7 @@ export const HELP = [
   '1. Focus the Morse pane: Ctrl+X Tab, or click it. Until then your keys go to the chat. (/morse opens it.)',
   '2. Press Enter. Each new character starts with a card: listen, then press that character.',
   '3. By ear: a character plays — press its key. Space plays it again.',
-  '   Every third time a group of five plays: type all five letters; the fifth checks them, Enter checks early.',
+  '   Every third time a group of five plays: type all five characters; the fifth checks them, Enter checks early.',
   '   Silent: a character is shown — type its code with . (dot) and - (dash), then Enter. Backspace erases.',
   '4. Tab shows the codes of the lesson\'s characters; answers given with it open don\'t count.',
   '5. ↑ ↓ change the speed, ← → switch between by ear and silent, Esc goes back to the chat.',
