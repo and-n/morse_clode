@@ -1,6 +1,6 @@
 // Reading and writing the store, tolerant of corrupt or foreign values.
 
-import { MAX_GROUP, newProgress, WINDOW, type Progress, type Tally } from './course'
+import { MAX_GROUP, newProgress, WINDOW, type Mode, type Progress, type Tally } from './course'
 import { KOCH_ORDER } from './morse'
 import { DEFAULT_PREFS, MAX_WPM, MIN_WPM, type Prefs } from './trainer'
 
@@ -13,6 +13,14 @@ type Json = Record<string, unknown>
 const isObject = (value: unknown): value is Json => typeof value === 'object' && value !== null && !Array.isArray(value)
 const clampInt = (value: unknown, min: number, max: number, fallback: number) =>
   typeof value === 'number' && Number.isFinite(value) ? Math.min(max, Math.max(min, Math.round(value))) : fallback
+
+/**
+ * The prefs to store after a change from `before` to `after`: the stored mode (the one last
+ * switched to, in any session) stays unless this change is a switch of mode.
+ */
+export function prefsToStore(before: Prefs, after: Prefs, storedMode: Mode | undefined): Prefs {
+  return after.mode !== before.mode ? after : { ...after, mode: storedMode ?? after.mode }
+}
 
 /** A value a newer version of the plugin stored: read as defaults, and never written over. */
 export const isNewerVersion = (raw: unknown) => isObject(raw) && typeof raw.v === 'number' && raw.v > VERSION

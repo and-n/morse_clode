@@ -47,6 +47,8 @@ export type MorseSession = {
   /** Off once the person closed the pane by hand this session; `/morse` turns it back on. */
   autoOpenThisSession: boolean
   paneOpen: boolean
+  /** Values to store that are not stored yet (the write is on its way, or failed and waits for a retry). */
+  pending: { prefs: MorsePrefs | null; progress: MorseProgress | null }
 }
 
 declare module 'claude-code' {

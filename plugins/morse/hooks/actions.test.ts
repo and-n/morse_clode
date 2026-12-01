@@ -98,3 +98,37 @@ test('a write still on its way is not undone by the next change', async ($, on) 
   await first; await second
   expect(loadPrefs(memory.prefs).wpm).toBe(18); expect(loadPrefs(memory.prefs).autoOpen).toBe(false)
 })
+test('writes land in order: the latest change is the one stored', async ($, on) => {
+  const control: StoreControl = { holdWrites: true, held: [] }
+  const { memory, morse } = await startSession($, on, {}, control)
+  const first = morse('speed 18')
+  for (let i = 0; i < 100 && (control.held ?? []).length === 0; i++) await morse('help')
+  const second = morse('speed 20')
+  for (let i = 0; i < 20; i++) await morse('help')               // room for a second write to start
+  for (let i = 0; i < 100; i++) {                                  // release the newest first
+    control.held?.pop()?.()
+    await morse('help')
+  }
+  await first; await second
+  expect(loadPrefs(memory.prefs).wpm).toBe(20)
+})
+test('a change made while the store cannot be read is stored, and kept once it can', async ($, on) => {
+  const control: StoreControl = {}
+  const { memory, morse } = await startSession($, on, {}, control)
+  control.failReads = true
+  await morse('speed 18')
+  control.failReads = false
+  await morse('auto off')
+  expect(loadPrefs(memory.prefs).wpm).toBe(18); expect(loadPrefs(memory.prefs).autoOpen).toBe(false)
+})
+test('a read that overlaps a write of this session defers to the session', async ($, on) => {
+  const control: StoreControl = {}
+  const { memory, morse } = await startSession($, on, {}, control)
+  control.holdNextRead = true
+  const late = morse('auto off')                              // its read takes 15 WPM, then waits
+  for (let i = 0; i < 100 && !control.releaseRead; i++) await morse('help')
+  await morse('speed 18')                                     // lands meanwhile
+  control.releaseRead?.()
+  await late
+  expect(loadPrefs(memory.prefs).wpm).toBe(18); expect(loadPrefs(memory.prefs).autoOpen).toBe(false)
+})

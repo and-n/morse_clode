@@ -307,5 +307,7 @@ test('groups off with a group on screen: it counts on the plain track', () => {
 })
 test('keys the trainer never uses pass straight through, with no work done', () => {
   for (const key of ['escape', 'pageup', 'home', 'f5']) expect(passesThrough(key)).toBe(true)
-  for (const key of ['k', 'return', 'backspace', 'delete', 'tab', 'space', 'up', '.', 'л']) expect(passesThrough(key)).toBe(false)
+  for (const key of ['k', 'return', 'backspace', 'delete', 'tab', 'space', ' ', 'up', 'down', 'left', 'right', '.', '-', 'л', 'ю', '[', ']', '\\', '?', ';']) {
+    expect(passesThrough(key)).toBe(false)
+  }
 })

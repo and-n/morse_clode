@@ -226,9 +226,15 @@ test('the mode stays this session\'s own: another session\'s choice does not byp
   expect(drawn).toMatch(/Sound unavailable/)
 })
 
-test('a store that cannot be read is not written over', async ($, on) => {
+test('a store that cannot be read is not written over, not even once it can', async ($, on) => {
   const stored = { prefs: savePrefsValue({ ...DEFAULT_PREFS, wpm: 22, introSeen: true }) }
-  const { memory } = await start($, on, { platform: 'linux', stored, control: { failReads: true } })
+  const control: StoreControl = { failReads: true }
+  const { memory } = await start($, on, { platform: 'linux', stored, control })
+  expect(memory.prefs).toEqual(stored.prefs)
+  expect((await morse($, 'reset confirm')).text).toMatch(/this session only/)
+  control.failReads = false
+  await $.session.state({ status: 'busy' })
+  await morse($, 'help')
   expect(memory.prefs).toEqual(stored.prefs)
 })
 
@@ -238,7 +244,8 @@ test('a failed write is retried at the next read, unless a newer version took th
   control.failWrites = true
   await morse($, 'speed 18')
   control.failWrites = false
-  await $.session.state({ status: 'busy' })                  // reads the prefs for auto-open
+  await $.session.state({ status: 'busy' })                  // reads the prefs for auto-open: the retry starts
+  for (let i = 0; i < 50 && loadPrefs(memory.prefs).wpm !== 18; i++) await morse($, 'help')
   expect(loadPrefs(memory.prefs).wpm).toBe(18)
   control.failWrites = true
   await morse($, 'speed 20')
@@ -247,4 +254,14 @@ test('a failed write is retried at the next read, unless a newer version took th
   await $.session.state({ status: 'idle' })
   await $.session.state({ status: 'busy' })
   expect(memory.prefs).toEqual({ v: 2, future: true })
+})
+
+test('a change here keeps the mode another session switched to last; a switch here stores its own', async ($, on) => {
+  const { memory } = await start($, on)
+  memory.prefs = savePrefsValue({ ...loadPrefs(memory.prefs), mode: 'silent' })   // another session: silent
+  await morse($, 'speed 18')
+  expect(loadPrefs(memory.prefs).mode).toBe('silent'); expect(loadPrefs(memory.prefs).wpm).toBe(18)
+  await morse($, 'mode silent')
+  await morse($, 'mode ear')
+  expect(loadPrefs(memory.prefs).mode).toBe('ear')
 })

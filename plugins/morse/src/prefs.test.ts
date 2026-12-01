@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { loadPrefs, loadProgress } from './prefs'
+import { loadPrefs, loadProgress, prefsToStore } from './prefs'
 import { DEFAULT_PREFS } from './trainer'
 
 test('corrupt or foreign stored values fall back or clamp', () => {
@@ -34,4 +34,10 @@ test('the silent track has its own window in the store', () => {
 test('progress from before the two windows: both tracks go on from the old window', () => {
   const p = loadProgress({ v: 1, window: ['correct', 'wrong'] })
   expect(p.window).toEqual(['correct', 'wrong']); expect(p.plainWindow).toEqual(['correct', 'wrong'])
+})
+test('the stored mode changes only with a switch made here', () => {
+  const ear = { ...DEFAULT_PREFS, mode: 'ear' as const }, silent = { ...DEFAULT_PREFS, mode: 'silent' as const }
+  expect(prefsToStore(ear, { ...ear, wpm: 18 }, 'silent')).toEqual({ ...silent, wpm: 18 })   // a speed change keeps it
+  expect(prefsToStore(ear, silent, 'ear').mode).toBe('silent')                                // a switch here stores it
+  expect(prefsToStore(ear, { ...ear, wpm: 18 }, undefined).mode).toBe('ear')                  // nothing stored: our own
 })

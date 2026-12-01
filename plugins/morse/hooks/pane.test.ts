@@ -8,7 +8,7 @@ const session = (trainer: Partial<ReturnType<typeof initialState>>) => {
   const progress = { ...newProgress(), introduced: 2 }
   return {
     trainer: { ...initialState(prefs, progress), screen: 'exercise' as const, target: 'K', ...trainer },
-    prefs, progress, autoOpenThisSession: true, paneOpen: true,
+    prefs, progress, autoOpenThisSession: true, paneOpen: true, pending: { prefs: null, progress: null },
   }
 }
 

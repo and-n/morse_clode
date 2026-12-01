@@ -46,10 +46,13 @@ then a new character.
   the step's length, which plays; a pause for Claude survives a mode switch.
 - **Sessions share the store.** Keys, commands and auto-open read prefs and progress from the
   store first, so another session's changes stick — except the mode, which stays each session's
-  own (a mode arriving from elsewhere would skip the switch between modes). Each trainer step is
-  computed on the session state as it stands when written. The session's own value wins while
-  its write is on the way or after it failed (retried at the next read); a store that could not
-  be read, or that a newer plugin version wrote, is never written over.
+  own (a mode arriving from elsewhere would skip the switch between modes); the stored mode
+  changes only with an explicit switch. Each trainer step is computed on the session state as it
+  stands when written. A value not yet stored waits in the session state (a hot reload keeps it)
+  and wins over the store's until stored; one writer per key stores the latest such value, in
+  the background for keys, and tries again after a failure at the next read or change. A read
+  that overlaps this session's own write defers to the session. Nothing is written to a key the
+  session could not read yet, or that a newer plugin version wrote.
 - **Upgrading.** Progress stored before the two windows seeds both from its one window.
 - **Mixed versions.** An older plugin version (another session not yet updated, or a downgrade)
   reads the store but drops `ladder` and `groupLength` when it writes: the ladder turns back on and
