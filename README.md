@@ -1,56 +1,125 @@
-# morse_clode
+# Morse for Claude Code
 
-A Morse code trainer that lives in the Claude Code console. While Claude works on your task, a pane next to the chat teaches you Morse — by ear or silently — with the Koch method, and pauses when Claude is done.
+**Learn Morse code while Claude works.** A Claude Code plugin that opens a small trainer pane next to the chat whenever Claude is busy with your task, and pauses when Claude is done. By ear or silently, with the Koch method, right in the terminal.
 
-Letters A–Z and digits 0–9.
+```
+┌ Morse ───────────────────────────────────────────────────────────┐
+│ ♪ Listen… then press the character.                              │
+│ ✗ That was R: ·─·                                                │
+│ Lesson 3: K M U R · 15 WPM · by ear · 88 % · 2 to the next char… │
+│ space replay · tab hints · ↑↓ speed · ←→ mode · esc chat         │
+└──────────────────────────────────────────────────────────────────┘
+```
+
+- **Two modes** — *by ear*: a character plays, you press its key; *silent*: a character is shown, you type its code with `.` and `-`.
+- **Koch method** — start with K and M at real speed; a new character unlocks once 18 of your last 20 answers are right.
+- **Made for beginners** — a short introduction, a card for every new character (its code and sound), and a cheat strip one key away. Answers given with the cheat strip open don't count toward the next character, so you can't pass on hints alone.
+- **Stays out of your way** — never grabs the keyboard, pauses when Claude finishes or needs you, remembers your progress across sessions.
+- Letters A–Z and digits 0–9. Speed 5–30 WPM. Works with a Russian keyboard layout too (keys are read by position).
+
+## Requirements
+
+- Claude Code **2.1.333 or later** (plugins with function hooks).
+- **Sound plays on macOS** (through `afplay`). On Linux and Windows the trainer runs in silent mode.
+- The pane opens by itself in Claude Code's **fullscreen layout** (the default; not under tmux or with `CLAUDE_CODE_NO_FLICKER=0`) when the terminal is at least **144 columns** wide. Elsewhere you open it with `/morse`.
 
 ## Install
+
+Inside Claude Code, in one step:
 
 ```
 /plugin install morse --marketplace and-n/morse_clode
 ```
 
-From a local clone instead:
+or step by step:
 
 ```
-claude plugin marketplace add ~/code/morse
+/plugin marketplace add and-n/morse_clode
 /plugin install morse@morse-clode
+/reload-plugins
 ```
 
-Requires a Claude Code build with mods (function hooks), 2.1.333 or later. Sound plays on macOS only; elsewhere the trainer runs in silent mode.
+Or from your shell:
 
-## How it works
+```sh
+claude plugin marketplace add and-n/morse_clode
+claude plugin install morse@morse-clode
+```
 
-- **When Claude starts working**, the pane opens beside the chat by itself — in Claude Code's fullscreen layout, from 144 columns. On the main screen (or a narrower terminal) the status line shows `Morse: /morse` instead. The pane never takes the keyboard by itself: switch to it with `Ctrl+X Tab` or a click, and back to the chat with `Esc`.
-- **When Claude is done or needs you**, the exercise pauses and the pane says so.
-- **First run:** a short introduction. Every new character starts with a card: the character, its code, and (by ear) the sound three times.
-- **By ear:** a character plays; press its key. **Silent:** a character is shown; type its code with `.` and `-`, then `Enter`.
-- **Koch method:** you start with K and M; the next character unlocks once 18 of your last 20 answers are correct. Answers given with the hints open don't count.
-- A Russian keyboard layout works too: keys are read by position.
+and start a new Claude Code session.
+
+Check that it's there: `claude plugin list` shows `morse@morse-clode`, and `/morse` opens the pane.
+
+### Update
+
+```sh
+claude plugin marketplace update morse-clode
+claude plugin update morse@morse-clode
+```
+
+then `/reload-plugins` in a running session.
+
+### Uninstall
+
+```sh
+claude plugin uninstall morse@morse-clode
+claude plugin marketplace remove morse-clode
+```
+
+## Use
+
+1. **Give Claude a task.** While it works, the Morse pane appears next to the chat (or the status line shows `Morse: /morse` — run `/morse` to open the pane).
+2. **Switch to the pane** with `Ctrl+X Tab` or a click. The first time, read the four-line introduction and press `Enter`.
+3. **Meet K and M.** Each new character starts with a card; press that character to begin.
+4. **Answer.** By ear, press the key of the character you heard. Silent, type its code (`.` dot, `-` dash) and press `Enter`.
+5. **Go back to the chat** with `Esc` whenever you like. When Claude is done or waiting for you, the pane says so and stops handing out exercises; press `Enter` to keep practising.
+
+### Keys (while the pane has the focus)
 
 | Key | Action |
 | --- | --- |
-| `Space` | play again |
+| a letter or digit | your answer (by ear) |
+| `.` `-` `Backspace` `Enter` | type and submit a code (silent) |
+| `Space` | play the character again |
 | `Tab` or `?` | show the codes of the lesson's characters |
-| `↑` / `↓` | faster / slower (5–30 WPM) |
+| `↑` / `↓` | faster / slower |
 | `←` / `→` | switch between by ear and silent |
 | `Enter` | continue |
 | `Esc` | back to the chat |
 
 ### Commands
 
-- `/morse` — open the pane (also turns auto-open back on for this session)
-- `/morse mode ear|silent`
-- `/morse speed <5–30>`
-- `/morse auto on|off` — open by itself while Claude works
-- `/morse reset` — start the course over (asks for `/morse reset confirm`)
+| Command | What it does |
+| --- | --- |
+| `/morse` | open the pane (and let it open by itself again this session) |
+| `/morse mode ear` · `/morse mode silent` | choose the mode |
+| `/morse speed 18` | set the speed, 5–30 WPM (default 15) |
+| `/morse auto off` · `/morse auto on` | stop or resume opening the pane while Claude works |
+| `/morse reset` | start the course over (asks you to confirm with `/morse reset confirm`) |
+
+## Troubleshooting
+
+- **The pane doesn't appear by itself.** It only does in the fullscreen layout from 144 columns, and not after you closed it in this session. Run `/morse`; check `/morse auto on`.
+- **No sound.** Sound needs macOS. If playback fails, the trainer switches to silent mode and says so.
+- **Keys do nothing.** The pane takes keys only while it has the focus: `Ctrl+X Tab` or click it.
+- **"Switch the keyboard layout to EN".** You typed a character that isn't on a QWERTY/ЙЦУКЕН key; switch the layout.
+
+## Privacy
+
+Everything stays on your machine. The plugin makes no network requests; your progress and settings live in the plugin's own store in your Claude Code configuration folder. It never reads your prompts or Claude's answers — it only listens for whether Claude is busy.
 
 ## Development
 
-```
+```sh
 claude plugin test plugins/morse       # tests
 claude plugin validate plugins/morse   # manifest, hooks scan, strict type check
 claude plugin validate .               # the marketplace
 ```
 
-Design: `docs/superpowers/specs/2026-12-01-console-morse-plugin-design.md`. Plan: `docs/superpowers/plans/2026-12-01-console-morse-plugin.md`.
+Try a working copy in a session: `claude --plugin-dir plugins/morse`.
+
+Design and plan: [`docs/superpowers/specs/2026-12-01-console-morse-plugin-design.md`](docs/superpowers/specs/2026-12-01-console-morse-plugin-design.md), [`docs/superpowers/plans/2026-12-01-console-morse-plugin.md`](docs/superpowers/plans/2026-12-01-console-morse-plugin.md).
+
+## License
+
+[MIT](LICENSE) © 2026 Andrei Tonevitskii
