@@ -2,5 +2,6 @@
   "name": "morse",
   "version": "0.1.0",
   "description": "Learn Morse code in a pane beside the chat while Claude works.",
-  "types": "./types/index.d.ts"
+  "types": "./types/index.d.ts",
+  "license": "MIT"
 }
