@@ -47,12 +47,13 @@ then a new character.
 - **Sessions share the store.** Keys, commands and auto-open read prefs and progress from the
   store first, so another session's changes stick — except the mode, which stays each session's
   own (a mode arriving from elsewhere would skip the switch between modes); the stored mode
-  changes only with an explicit switch. Each trainer step is computed on the session state as it
+  changes only with an explicit switch (lost sound is not one: a later session tries sound again). Each trainer step is computed on the session state as it
   stands when written. A value not yet stored waits in the session state (a hot reload keeps it)
   and wins over the store's until stored; one writer per key stores the latest such value, in
   the background for keys, and tries again after a failure at the next read or change. A read
   that overlaps this session's own write defers to the session. Nothing is written to a key the
-  session could not read yet, or that a newer plugin version wrote.
+  session could not read yet, or that a newer plugin version wrote; commands then say the change
+  is not saved.
 - **Upgrading.** Progress stored before the two windows seeds both from its one window.
 - **Mixed versions.** An older plugin version (another session not yet updated, or a downgrade)
   reads the store but drops `ladder` and `groupLength` when it writes: the ladder turns back on and

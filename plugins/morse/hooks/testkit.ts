@@ -14,8 +14,8 @@ export type StoreControl = {
   /** Each write waits until its release is called; the releases wait in `held`, oldest first. */
   holdWrites?: boolean
   held?: (() => void)[]
-  /** The next read takes the value stored now, then waits until `releaseRead` is called. */
-  holdNextRead?: boolean
+  /** The next read (of this key, when a key is named) takes the value stored now, then waits until `releaseRead` is called. */
+  holdNextRead?: boolean | string
   releaseRead?: () => void
 }
 
@@ -25,7 +25,7 @@ export function memoryStore(on: On, initial: Record<string, unknown> = {}, contr
   on('store.get', async (_, e) => {
     if (control.failReads) throw new Error('unreadable')
     const value = memory[e.key]
-    if (control.holdNextRead) {
+    if (control.holdNextRead === true || control.holdNextRead === e.key) {
       control.holdNextRead = false
       await new Promise<void>(release => { control.releaseRead = release })
     }

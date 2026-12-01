@@ -124,12 +124,14 @@ test('rejected audio switches to silent with a notice', async ($, on) => {
   let drawn = ''
   for (let i = 0; i < 50 && !/Sound unavailable/.test(drawn); i++) drawn = await text()
   expect(drawn).toMatch(/Sound unavailable/)
-  expect(loadPrefs(memory.prefs).mode).toBe('silent')
+  expect(drawn).toMatch(/· silent ·/)
+  expect(loadPrefs(memory.prefs).mode).toBe('ear')             // lost sound is not a choice: later sessions try sound again
 })
 
 test('Linux and Windows run in silent mode with a notice', async ($, on) => {
   const { memory, text } = await start($, on, { platform: 'linux' })
-  expect(loadPrefs(memory.prefs).mode).toBe('silent')
+  expect(await text()).toMatch(/· silent ·/)
+  expect(memory.prefs).toBe(undefined)                           // nothing chosen, nothing stored
   expect(await text()).toMatch(/Sound unavailable/)
 })
 
@@ -197,7 +199,7 @@ test('progress is read again when the session starts over (a reload)', async ($,
 
 test('a store written by a newer version is left alone; the session still works', async ($, on) => {
   const { memory, text } = await start($, on, { stored: { prefs: { v: 2, future: true }, progress: { v: 2, future: true } } })
-  expect((await morse($, 'speed 18')).text).toBe('Speed: 18 WPM.')
+  expect((await morse($, 'speed 18')).text).toBe('Speed: 18 WPM (not saved: the store belongs to a newer version of the plugin).')
   await morse($, 'mode silent')
   await morse($, 'reset confirm')
   expect(memory.prefs).toEqual({ v: 2, future: true }); expect(memory.progress).toEqual({ v: 2, future: true })
@@ -227,15 +229,19 @@ test('the mode stays this session\'s own: another session\'s choice does not byp
 })
 
 test('a store that cannot be read is not written over, not even once it can', async ($, on) => {
-  const stored = { prefs: savePrefsValue({ ...DEFAULT_PREFS, wpm: 22, introSeen: true }) }
+  const stored = {
+    prefs: savePrefsValue({ ...DEFAULT_PREFS, wpm: 22, introSeen: true }),
+    progress: saveProgressValue({ ...newProgress(), unlocked: 7, introduced: 7 }),
+  }
   const control: StoreControl = { failReads: true }
   const { memory } = await start($, on, { platform: 'linux', stored, control })
-  expect(memory.prefs).toEqual(stored.prefs)
+  expect((await morse($, 'speed 18')).text).toMatch(/not saved/)
   expect((await morse($, 'reset confirm')).text).toMatch(/this session only/)
+  expect(memory).toEqual(stored)
   control.failReads = false
   await $.session.state({ status: 'busy' })
   await morse($, 'help')
-  expect(memory.prefs).toEqual(stored.prefs)
+  expect(memory).toEqual(stored)
 })
 
 test('a failed write is retried at the next read, unless a newer version took the store meanwhile', async ($, on) => {
@@ -264,4 +270,44 @@ test('a change here keeps the mode another session switched to last; a switch he
   await morse($, 'mode silent')
   await morse($, 'mode ear')
   expect(loadPrefs(memory.prefs).mode).toBe('ear')
+})
+
+test('a failed read keeps the stored mode: this session\'s own is stored only by a switch here', async ($, on) => {
+  const control: StoreControl = {}
+  const { memory } = await start($, on, { control })
+  memory.prefs = savePrefsValue({ ...loadPrefs(memory.prefs), mode: 'silent' })   // another session: silent
+  await morse($, 'speed 17')
+  control.failReads = true
+  await morse($, 'speed 18')
+  expect(loadPrefs(memory.prefs).wpm).toBe(18); expect(loadPrefs(memory.prefs).mode).toBe('silent')
+})
+
+test('a failed write is retried even while reads fail', async ($, on) => {
+  const control: StoreControl = {}
+  const { memory } = await start($, on, { control })
+  control.failWrites = true
+  await morse($, 'speed 18')
+  control.failWrites = false
+  control.failReads = true
+  await $.session.state({ status: 'busy' })
+  for (let i = 0; i < 50 && loadPrefs(memory.prefs).wpm !== 18; i++) await morse($, 'help')
+  expect(loadPrefs(memory.prefs).wpm).toBe(18)
+})
+
+test('changes made while the store could never be read say they are not saved', async ($, on) => {
+  const { } = await start($, on, { control: { failReads: true } })
+  expect((await morse($, 'speed 18')).text).toMatch(/not saved/)
+  expect((await morse($, 'reset confirm')).text).toMatch(/not saved/)
+})
+
+test('a step reads stored prefs, but not ones this session has written since', async ($, on) => {
+  const control: StoreControl = {}
+  const { memory } = await start($, on, { control })
+  control.holdNextRead = 'progress'                       // the step's progress read waits; its prefs read is done
+  const step = morse($, 'mode silent')
+  for (let i = 0; i < 100 && !control.releaseRead; i++) await morse($, 'help')
+  await morse($, 'speed 18')                               // lands meanwhile
+  control.releaseRead?.()
+  await step
+  expect(loadPrefs(memory.prefs).wpm).toBe(18); expect(loadPrefs(memory.prefs).mode).toBe('silent')
 })

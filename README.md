@@ -112,7 +112,7 @@ You answer **in the Morse pane, not in the chat prompt**. The pane takes your ke
 ## Troubleshooting
 
 - **The pane doesn't appear by itself.** It only does in the fullscreen layout from 144 columns, and not after you closed it in this session. Run `/morse`; check `/morse auto on`.
-- **No sound.** Sound needs macOS. If playback fails, the trainer switches to silent mode and says so.
+- **No sound.** Sound needs macOS. If playback fails, the trainer switches to silent mode for that session and says so; the next session tries sound again.
 - **Keys do nothing, or land in the chat prompt.** The pane takes keys only while it has the focus: `Ctrl+X Tab` or click it. A pane without the focus says so on its first line.
 - **"Switch the keyboard layout to EN".** You typed a character that isn't on a QWERTY/ЙЦУКЕН key; switch the layout.
 

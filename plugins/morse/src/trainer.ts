@@ -360,10 +360,14 @@ export function setMode(s: TrainerState, ctx: Ctx, mode: Mode): Step {
   return { ...step({ ...s, typed: s.awaitingNext ? s.typed : '', notice: null }, changed), effects: [{ type: 'savePrefs' }] }
 }
 
-/** No player (not macOS, or `afplay` failed): silent mode from now on, and say so. */
+/**
+ * No player (not macOS, or `afplay` failed): silent mode for this session, and say so. Not a
+ * choice, so not stored: a later session tries sound again.
+ */
 export function soundLost(s: TrainerState, ctx: Ctx): Step {
   const next = setMode({ ...s, soundAvailable: false }, ctx, 'silent')
-  return { ...next, state: { ...next.state, notice: NOTICE_NO_SOUND } }
+  const effects = next.effects.filter(e => e.type !== 'savePrefs')
+  return { ...next, state: { ...next.state, notice: NOTICE_NO_SOUND }, effects }
 }
 
 function replay(s: TrainerState, ctx: Ctx): Step {

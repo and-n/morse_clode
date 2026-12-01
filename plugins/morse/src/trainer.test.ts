@@ -223,7 +223,7 @@ test('sound lost mid-group: a fresh single in silent mode, with the notice', () 
   const s = soundLost(typing.state, ctxOf(typing))
   expect(s.prefs.mode).toBe('silent'); expect(s.state.target?.length).toBe(1); expect(s.state.typed).toBe('')
   expect(s.state.notice).toBe(NOTICE_NO_SOUND); expect(s.state.soundAvailable).toBe(false)
-  expect(s.effects).toContainEqual({ type: 'savePrefs' }); expect(s.progress.window).toEqual([])
+  expect(s.effects.some(e => e.type === 'savePrefs')).toBe(false); expect(s.progress.window).toEqual([])   // not a choice: not stored
   const already = exerciseOn('K', 'silent')
   expect(soundLost(already.state, ctxOf(already)).effects).toEqual([])   // nothing to change, nothing to save
 })
