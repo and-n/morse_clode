@@ -149,7 +149,7 @@ test('silent mode never brings a group', () => {
 test('groups off keeps by ear to single characters, and 18 of 20 open a new character', () => {
   const off = withProgress(exerciseOn('K', 'ear', { ladder: false }), { groupLength: 3 })
   expect(press(off, 'k', 'return').state.target?.length).toBe(1)
-  const s = press(withProgress(off, { window: Array(19).fill('correct') }), 'k', 'return')
+  const s = press(withProgress(off, { plainWindow: Array(19).fill('correct') }), 'k', 'return')
   expect(s.progress.unlocked).toBe(3); expect(s.state.card).toBe('U')
 })
 test('by ear, 18 of 20 singles move up to pairs, not to a new character', () => {
@@ -300,4 +300,8 @@ test('a step up is announced on the first run of the new length only', () => {
   const three = press(withProgress(exerciseOn('KM'), { groupLength: 3 }), 'k', 'm', 'return')
   expect(three.state.notice).toBe('Step 3/5: groups of 3 — type all 3 characters you hear')
   expect(press(exerciseOn('K'), 'k', 'return').state.notice).toBe(null)                // singles: nothing to announce
+})
+test('groups off with a group on screen: it counts on the plain track', () => {
+  const s = press(withProgress(exerciseOn('KM', 'ear', { ladder: false }), { groupLength: 2 }), 'k', 'm')
+  expect(s.progress.plainWindow).toEqual(['correct', 'correct']); expect(s.progress.window).toEqual([])
 })

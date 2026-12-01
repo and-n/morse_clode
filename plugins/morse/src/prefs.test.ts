@@ -27,3 +27,7 @@ test('the group length is stored with the progress: 1 when absent, clamped to 1â
   expect(loadProgress({ v: 1, groupLength: 9 }).groupLength).toBe(5)
   expect(loadProgress({ v: 1, groupLength: 0 }).groupLength).toBe(1)
 })
+test('the silent track has its own window in the store', () => {
+  expect(loadProgress({ v: 1 }).plainWindow).toEqual([])
+  expect(loadProgress({ v: 1, plainWindow: ['wrong', 'maybe', 'correct'] }).plainWindow).toEqual(['wrong', 'correct'])
+})

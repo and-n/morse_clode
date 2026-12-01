@@ -1,5 +1,9 @@
 # Koch groups — design (short)
 
+> **Partly superseded** by `2026-12-01-group-ladder-design.md`: groups now come as a ladder
+> (singles → pairs → … → fives) inside every lesson, not as every third exercise. Scoring, input
+> and feedback of a group below still apply.
+
 ## Intent
 
 Practise hearing characters in a stream, not only one at a time: the classic Koch exercise of

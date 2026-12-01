@@ -32,7 +32,7 @@ export function loadProgress(raw: unknown): Progress {
   if (!isObject(raw) || raw.v !== VERSION) return newProgress()
   const fresh = newProgress()
   const unlocked = clampInt(raw.unlocked, fresh.unlocked, KOCH_ORDER.length, fresh.unlocked)
-  const window = (Array.isArray(raw.window) ? raw.window : [])
+  const readWindow = (value: unknown) => (Array.isArray(value) ? value : [])
     .filter((o): o is 'correct' | 'wrong' => o === 'correct' || o === 'wrong')
     .slice(-WINDOW)
   const practiceDays = [...new Set(
@@ -42,7 +42,8 @@ export function loadProgress(raw: unknown): Progress {
   return {
     unlocked,
     introduced: clampInt(raw.introduced, 0, unlocked, 0),
-    window,
+    window: readWindow(raw.window),
+    plainWindow: readWindow(raw.plainWindow),
     stats: loadStats(raw.stats),
     practiceDays,
     groupLength: clampInt(raw.groupLength, 1, MAX_GROUP, 1),

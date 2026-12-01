@@ -86,9 +86,9 @@ export function initialState(prefs: Prefs, progress: Progress): TrainerState {
 const step = (state: TrainerState, ctx: Ctx, effects: Effect[] = [], handled = true): Step =>
   ({ state, prefs: ctx.prefs, progress: ctx.progress, effects, handled })
 
-const canPlay = (s: TrainerState, prefs: Prefs) => prefs.mode === 'ear' && s.soundAvailable
+const canPlay = (s: Pick<TrainerState, 'soundAvailable'>, prefs: Prefs) => prefs.mode === 'ear' && s.soundAvailable
 /** Answers climb the group ladder only by ear, with sound, and with groups on. */
-const onLadder = (s: TrainerState, prefs: Prefs) => prefs.ladder && canPlay(s, prefs)
+export const onLadder = (s: Pick<TrainerState, 'soundAvailable'>, prefs: Prefs) => prefs.ladder && canPlay(s, prefs)
 
 export function pressKey(s: TrainerState, input: { key: string }, ctx: Ctx): Step {
   const key = input.key

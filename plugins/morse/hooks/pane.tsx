@@ -1,9 +1,9 @@
 // Draws the Morse pane from the session state. Display only: no `$` calls here.
 
 import type { Elements, RenderSurface } from 'claude-code'
-import { answersToUnlock, lessonChars, localDate, MAX_GROUP, stepName, streakDays, windowAccuracy } from '../src/course'
+import { lessonChars, localDate, MAX_GROUP, nextGoal, stepName, streakDays, windowAccuracy } from '../src/course'
 import { codeOf } from '../src/morse'
-import { isGroup, matchedPositions } from '../src/trainer'
+import { isGroup, matchedPositions, onLadder } from '../src/trainer'
 import type { MorseSession } from '../types'
 
 export type PaneElements = Elements[RenderSurface]
@@ -82,10 +82,9 @@ export function paneLines(session: MorseSession, today: string, isFocused: boole
     lines.push({ text: lessonChars(progress).map(c => `${c} ${drawCode(codeOf(c) ?? '')}`).join('   '), color: 'subtle' })
   }
 
-  const accuracy = windowAccuracy(progress)
-  const climbing = prefs.mode === 'ear' && prefs.ladder
+  const climbing = onLadder(t, prefs)
+  const accuracy = windowAccuracy(progress, climbing)
   const step = progress.groupLength
-  const toNext = answersToUnlock(progress, climbing)
   lines.push({
     text: [
       `Lesson ${progress.unlocked - 1}: ${lessonChars(progress).join(' ')}`,
@@ -93,7 +92,7 @@ export function paneLines(session: MorseSession, today: string, isFocused: boole
       prefs.mode === 'ear' ? 'by ear' : 'silent',
       ...(climbing ? [`step ${step}/${MAX_GROUP}: ${stepName(step)}`] : []),
       accuracy === null ? '—' : `${Math.round(accuracy * 100)} %`,
-      toNext === 0 ? 'all characters unlocked' : `${toNext} to the next ${climbing && step < MAX_GROUP ? 'step' : 'character'}`,
+      nextGoal(progress, climbing),
       `${streakDays(progress, today)}-day streak`,
     ].join(' · '),
     dim: true,

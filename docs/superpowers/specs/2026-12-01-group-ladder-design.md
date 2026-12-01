@@ -31,6 +31,11 @@ then a new character.
   then 18 of 20 raises the step (fresh window) until fives, where it opens the next character.
   Any other answer (silent, groups off) opens the next character directly. With every character
   unlocked, the ladder still climbs to fives and stays there.
+- **Two windows.** The ladder track and the plain track (silent, groups off) each keep their own
+  last-20 window (`window`, `plainWindow`), so a mode switch neither skips the rest of a ladder
+  nor turns a nearly earned character into a step. A step-up clears the ladder window; a new
+  character clears both. The footer reads the window of the track in use and never says "all
+  characters unlocked" while a step remains.
 - **Exercises.** By ear with groups on, every exercise is a run of `groupLength` characters; a
   length of 1 is a plain single. A step-up in the middle of a group sends the rest of it to the
   fresh window; the next exercise is one longer.

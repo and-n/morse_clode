@@ -11,8 +11,13 @@ export type Progress = {
   unlocked: number
   /** How many unlocked characters have had their introduction card. */
   introduced: number
-  /** The lesson's last unhinted answers, oldest first, at most `WINDOW`. */
+  /**
+   * The last unhinted answers on the ladder track (by ear, with sound, groups on), oldest first, at
+   * most `WINDOW`. Each track has its own window, so switching modes neither skips steps nor costs answers.
+   */
   window: ('correct' | 'wrong')[]
+  /** The same for the plain track: silent mode, or groups off. */
+  plainWindow: ('correct' | 'wrong')[]
   stats: Record<string, { ear: Tally; silent: Tally }>
   /** Local dates (`YYYY-MM-DD`) with at least one answer, sorted. */
   practiceDays: string[]
@@ -31,7 +36,7 @@ export const stepName = (length: number) => (length === 1 ? 'singles' : length =
 const MAX_DAYS = 400
 
 export function newProgress(): Progress {
-  return { unlocked: START_UNLOCKED, introduced: 0, window: [], stats: {}, practiceDays: [], groupLength: 1 }
+  return { unlocked: START_UNLOCKED, introduced: 0, window: [], plainWindow: [], stats: {}, practiceDays: [], groupLength: 1 }
 }
 
 export function lessonChars(p: Progress): string[] {
@@ -45,10 +50,11 @@ export function newestChar(p: Progress): string {
 const emptyTally = (): Tally => ({ correct: 0, wrong: 0, hinted: 0 })
 
 /**
- * Records one answer. Hinted answers only count in the tallies; others enter the window. A full
- * window with at least 18 correct starts a fresh window and, on the `ladder` (by ear, groups on),
- * raises the group length until fives; otherwise, or after fives, it unlocks the next character
- * and the ladder starts again from single characters.
+ * Records one answer. Hinted answers only count in the tallies; others enter their track's window
+ * (`ladder`: by ear, groups on; otherwise the plain track). A full window with at least 18 correct
+ * starts afresh and, on the ladder, raises the group length until fives; otherwise, or after
+ * fives, it unlocks the next character, clears both windows, and the ladder starts again from
+ * single characters.
  */
 export function recordAnswer(
   p: Progress, char: string, mode: Mode, outcome: Outcome, today: string, ladder = false,
@@ -60,12 +66,12 @@ export function recordAnswer(
   let next: Progress = { ...p, stats, practiceDays }
   if (outcome === 'hinted') return { progress: next }
 
-  const window = [...p.window, outcome].slice(-WINDOW)
-  next = { ...next, window }
+  const window = [...trackWindow(p, ladder), outcome].slice(-WINDOW)
+  next = ladder ? { ...next, window } : { ...next, plainWindow: window }
   if (!qualifies(window)) return { progress: next }
   if (ladder && p.groupLength < MAX_GROUP) return { progress: { ...next, groupLength: p.groupLength + 1, window: [] } }
   if (p.unlocked < KOCH_ORDER.length) {
-    next = { ...next, unlocked: p.unlocked + 1, window: [], groupLength: 1 }
+    next = { ...next, unlocked: p.unlocked + 1, window: [], plainWindow: [], groupLength: 1 }
     return { progress: next, unlocked: KOCH_ORDER.charAt(p.unlocked) }
   }
   return { progress: next }
@@ -75,10 +81,13 @@ function qualifies(window: ('correct' | 'wrong')[]): boolean {
   return window.length >= WINDOW && window.filter(o => o === 'correct').length >= PASS_CORRECT
 }
 
-/** Share of correct answers in the window, or `null` while it is empty. */
-export function windowAccuracy(p: Progress): number | null {
-  if (p.window.length === 0) return null
-  return p.window.filter(o => o === 'correct').length / p.window.length
+const trackWindow = (p: Progress, ladder: boolean) => (ladder ? p.window : p.plainWindow)
+
+/** Share of correct answers in the track's window, or `null` while it is empty. */
+export function windowAccuracy(p: Progress, ladder = false): number | null {
+  const window = trackWindow(p, ladder)
+  if (window.length === 0) return null
+  return window.filter(o => o === 'correct').length / window.length
 }
 
 /**
@@ -89,10 +98,21 @@ export function answersToUnlock(p: Progress, ladder = false): number {
   const climbing = ladder && p.groupLength < MAX_GROUP
   if (!climbing && p.unlocked >= KOCH_ORDER.length) return 0
   for (let k = 0; k <= WINDOW; k++) {
-    const window = [...p.window, ...Array<'correct'>(k).fill('correct')].slice(-WINDOW)
+    const window = [...trackWindow(p, ladder), ...Array<'correct'>(k).fill('correct')].slice(-WINDOW)
     if (qualifies(window)) return k
   }
   return WINDOW
+}
+
+/**
+ * What the next goal is and how far: `N to the next step` on the ladder below fives, `N to the next
+ * character`, or `all characters unlocked`. At least 1: a window already full enough moves on with
+ * the next answer.
+ */
+export function nextGoal(p: Progress, ladder: boolean): string {
+  const left = Math.max(1, answersToUnlock(p, ladder))
+  if (ladder && p.groupLength < MAX_GROUP) return `${left} to the next step`
+  return p.unlocked >= KOCH_ORDER.length ? 'all characters unlocked' : `${left} to the next character`
 }
 
 /** Consecutive practice days ending today, or yesterday when today has none yet. */

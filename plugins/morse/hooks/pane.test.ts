@@ -73,3 +73,11 @@ test('the footer shows the step by ear on the ladder', () => {
   expect(footer(2, { mode: 'silent' })).not.toMatch(/step/)
   expect(footer(2, { ladder: false })).not.toMatch(/step/)
 })
+
+test('the footer reads the window of the track in use', () => {
+  const s = session({})
+  const progress = { ...s.progress, window: ['correct'] as ('correct' | 'wrong')[], plainWindow: ['wrong'] as ('correct' | 'wrong')[] }
+  const footer = (mode: 'ear' | 'silent') => paneLines({ ...s, prefs: { ...s.prefs, mode }, progress }, '2026-12-01', true).map(l => l.text).join('\n')
+  expect(footer('ear')).toMatch(/· 100 % ·/)
+  expect(footer('silent')).toMatch(/· 0 % ·/)
+})

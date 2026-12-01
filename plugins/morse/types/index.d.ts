@@ -8,6 +8,7 @@ export type MorseProgress = {
   unlocked: number
   introduced: number
   window: ('correct' | 'wrong')[]
+  plainWindow: ('correct' | 'wrong')[]
   stats: Record<string, { ear: MorseTally; silent: MorseTally }>
   practiceDays: string[]
   groupLength: number
