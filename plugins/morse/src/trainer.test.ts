@@ -75,7 +75,7 @@ test('Claude done: pause, OK only when focused, no auto-advance until Enter', ()
   expect(done.state.claude).toBe('done'); expect(done.state.pausedByClaude).toBe(true)
   expect(done.effects).toContainEqual({ type: 'play', text: 'OK' })
   expect(claudeChanged(answered.state, 'idle', false, ctxOf(answered)).effects).toEqual([])
-  expect(autoAdvance(done.state, ctxOf(done)).state.awaitingNext).toBe(true)
+  expect(autoAdvance(done.state, ctxOf(done), true).state.awaitingNext).toBe(true)
   expect(press(done, 'return').state.awaitingNext).toBe(false)
 })
 test('Enter starts the first exercise when the pane opens on an empty screen', () => {
@@ -92,3 +92,39 @@ test('an unlock shows the new character card next', () => {
   expect(s.progress.unlocked).toBe(3); expect(s.state.card).toBe('U')
 })
 
+
+test('peeking at the cheat strip and closing it still makes the answer hinted', () => {
+  const s = press(exerciseOn('K', 'silent'), 'tab', 'tab', '-', '.', '-', 'return')
+  expect(s.state.feedback).toEqual({ kind: 'hinted', correct: true })
+  expect(s.progress.window).toEqual([])
+  const next = press(s, 'return', 'tab', 'tab')            // a new exercise starts unhinted; peeking hints it
+  expect(next.state.hintUsed).toBe(true)
+  expect(press(s, 'return').state.hintUsed).toBe(false)
+})
+test('a strip left open hints the next exercise from its start', () => {
+  const s = press(exerciseOn('K'), 'tab', 'k', 'return')
+  expect(s.state.hintOpen).toBe(true); expect(s.state.hintUsed).toBe(true)
+})
+test('an answer given while paused resumes when Claude gets busy again', () => {
+  const paused = claudeChanged(exerciseOn('K', 'ear', {}, 'busy').state, 'idle', false, ctxOf(exerciseOn('K')))
+  const answered = press({ ...exerciseOn('K'), state: paused.state }, 'k')
+  expect(answered.effects.some(e => e.type === 'scheduleNext')).toBe(false)
+  const busy = claudeChanged(answered.state, 'busy', false, ctxOf(answered))
+  expect(busy.effects).toContainEqual({ type: 'scheduleNext', ms: 400 })
+})
+test('the wrong-answer pause outlasts the replay at slow speed', () => {
+  const s = press(exerciseOn('0', 'ear', { wpm: 5 }, 'busy'), 'k')
+  const next = s.effects.find(e => e.type === 'scheduleNext')
+  expect(next !== undefined && next.type === 'scheduleNext' && next.ms >= 4560 + 500).toBe(true)
+  expect(press(exerciseOn('K'), 'm').effects).toContainEqual({ type: 'scheduleNext', ms: 1500 })
+})
+test('delete erases in silent mode; unknown key names are passed on', () => {
+  expect(press(exerciseOn('R', 'silent'), '.', '-', 'delete').state.typed).toBe('.')
+  for (const key of ['pageup', 'home', 'end', 'pagedown']) expect(press(exerciseOn('K'), key).handled).toBe(false)
+})
+test('the timer advances only while the pane has the focus', () => {
+  const answered = press(exerciseOn('K', 'ear', {}, 'busy'), 'k')
+  const away = autoAdvance(answered.state, ctxOf(answered), false)
+  expect(away.state.awaitingNext).toBe(true); expect(away.effects).toEqual([])
+  expect(autoAdvance(answered.state, ctxOf(answered), true).state.awaitingNext).toBe(false)
+})

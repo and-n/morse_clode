@@ -4,7 +4,7 @@
 import { recordAnswer, type Mode, type Outcome, type Progress } from './course'
 import { nextChar } from './generator'
 import { normalizeKey } from './layout'
-import { codeOf, KOCH_ORDER } from './morse'
+import { codeOf, KOCH_ORDER, segments } from './morse'
 
 export type Prefs = { mode: Mode; wpm: number; autoOpen: boolean; introSeen: boolean }
 export const DEFAULT_PREFS: Prefs = { mode: 'ear', wpm: 15, autoOpen: true, introSeen: false }
@@ -31,6 +31,8 @@ export type TrainerState = {
   /** The code typed so far in silent mode. */
   typed: string
   hintOpen: boolean
+  /** The cheat strip was open at some point during this exercise: its answer counts as hinted. */
+  hintUsed: boolean
   feedback: Feedback
   /** The exercise is answered and waits to move on. */
   awaitingNext: boolean
@@ -60,6 +62,7 @@ export function initialState(prefs: Prefs, progress: Progress): TrainerState {
     target: null,
     typed: '',
     hintOpen: false,
+    hintUsed: false,
     feedback: null,
     awaitingNext: false,
     pausedByClaude: false,
@@ -92,11 +95,19 @@ export function pressKey(s: TrainerState, input: { key: string }, ctx: Ctx): Ste
       return toggleMode(s, ctx)
     case 'tab':
     case '?':
-    case ';':
-      return step({ ...s, hintOpen: !s.hintOpen, notice: null }, ctx)
+    case ';': {
+      const hintOpen = !s.hintOpen
+      const hintUsed = s.hintUsed || (hintOpen && s.screen === 'exercise' && s.target !== null && !s.awaitingNext)
+      return step({ ...s, hintOpen, hintUsed, notice: null }, ctx)
+    }
     case 'space':
     case ' ':
       return replay(s, ctx)
+  }
+
+  // Key names this trainer has no use for (page up, home, …) go on to the engine.
+  if (normalizeKey(key).kind === 'none' && !['return', 'backspace', 'delete'].includes(key)) {
+    return step(s, ctx, [], false)
   }
 
   if (s.screen === 'intro') {
@@ -124,7 +135,8 @@ export function pressKey(s: TrainerState, input: { key: string }, ctx: Ctx): Ste
   if (s.target === null || s.awaitingNext) return step(s, ctx)
 
   if (ctx.prefs.mode === 'silent') {
-    if (key === 'backspace') return step({ ...s, typed: s.typed.slice(0, -1) }, ctx)
+    // macOS terminals may send Backspace as `delete`.
+    if (key === 'backspace' || key === 'delete') return step({ ...s, typed: s.typed.slice(0, -1) }, ctx)
     const mapped = normalizeKey(key)
     if (mapped.kind === 'unmappable') return step({ ...s, notice: NOTICE_LAYOUT }, ctx)
     if (mapped.kind === 'char' && (mapped.char === '.' || mapped.char === '-') && s.typed.length < MAX_CODE_LENGTH) {
@@ -133,6 +145,7 @@ export function pressKey(s: TrainerState, input: { key: string }, ctx: Ctx): Ste
     return step(s, ctx)
   }
 
+  if (key === 'backspace' || key === 'delete') return step(s, ctx, [], false)
   const mapped = normalizeKey(key)
   if (mapped.kind === 'unmappable') return step({ ...s, notice: NOTICE_LAYOUT }, ctx)
   if (mapped.kind !== 'char' || codeOf(mapped.char) === undefined) return step(s, ctx)
@@ -142,14 +155,16 @@ export function pressKey(s: TrainerState, input: { key: string }, ctx: Ctx): Ste
 function answer(s: TrainerState, ctx: Ctx, correct: boolean, answered: string): Step {
   const target = s.target!
   const mode = ctx.prefs.mode
-  const outcome: Outcome = s.hintOpen ? 'hinted' : correct ? 'correct' : 'wrong'
+  const hinted = s.hintOpen || s.hintUsed
+  const outcome: Outcome = hinted ? 'hinted' : correct ? 'correct' : 'wrong'
   const { progress } = recordAnswer(ctx.progress, target, mode, outcome, ctx.today)
-  const feedback: Feedback = s.hintOpen
+  const feedback: Feedback = hinted
     ? { kind: 'hinted', correct }
     : correct ? { kind: 'correct' } : { kind: 'wrong', expected: target, answered }
   const effects: Effect[] = [{ type: 'saveAnswer', char: target, mode, outcome }]
-  if (!correct && canPlay(s, ctx.prefs)) effects.push({ type: 'play', text: target })
-  if (!s.pausedByClaude) effects.push({ type: 'scheduleNext', ms: outcome === 'wrong' ? 1500 : 400 })
+  const replays = !correct && canPlay(s, ctx.prefs)
+  if (replays) effects.push({ type: 'play', text: target })
+  if (!s.pausedByClaude) effects.push({ type: 'scheduleNext', ms: nextDelay(outcome, replays ? clipMs(target, ctx.prefs.wpm) : 0) })
   return {
     state: { ...s, feedback, awaitingNext: true, notice: null },
     prefs: ctx.prefs,
@@ -159,9 +174,23 @@ function answer(s: TrainerState, ctx: Ctx, correct: boolean, answered: string): 
   }
 }
 
+/** How long a clip of `text` lasts at `wpm`, in milliseconds. */
+function clipMs(text: string, wpm: number): number {
+  const parts = segments(text, wpm)
+  const last = parts.at(-1)
+  return last === undefined ? 0 : Math.round((last.start + last.duration) * 1000)
+}
+
+/** 400 ms after a right or hinted answer; after a wrong one, 1.5 s — or the replay plus half a second. */
+function nextDelay(outcome: Outcome, replayMs: number): number {
+  return outcome === 'wrong' ? Math.max(1500, replayMs + 500) : 400
+}
+
 /** The next card if a character still needs its introduction, else the next exercise. */
 export function advance(s: TrainerState, ctx: Ctx): Step {
-  const cleared = { ...s, typed: '', feedback: null, awaitingNext: false, pausedByClaude: false, notice: null }
+  const cleared = {
+    ...s, typed: '', feedback: null, awaitingNext: false, pausedByClaude: false, notice: null, hintUsed: s.hintOpen,
+  }
   const p = ctx.progress
   if (p.introduced < p.unlocked) {
     const card = KOCH_ORDER.charAt(p.introduced)
@@ -174,9 +203,12 @@ export function advance(s: TrainerState, ctx: Ctx): Step {
   return step({ ...cleared, screen: 'exercise', card: null, target, recent }, ctx, effects)
 }
 
-/** The timer's move to the next exercise; does nothing while paused for Claude. */
-export function autoAdvance(s: TrainerState, ctx: Ctx): Step {
-  return s.awaitingNext && !s.pausedByClaude ? advance(s, ctx) : step(s, ctx)
+/**
+ * The timer's move to the next exercise. Does nothing while paused for Claude, or while the pane
+ * doesn't have the focus (the person went back to the chat: no sound outside the pane).
+ */
+export function autoAdvance(s: TrainerState, ctx: Ctx, paneFocused: boolean): Step {
+  return s.awaitingNext && !s.pausedByClaude && paneFocused ? advance(s, ctx) : step(s, ctx)
 }
 
 /** Claude's session status changed. */
@@ -184,7 +216,11 @@ export function claudeChanged(
   s: TrainerState, status: 'busy' | 'waiting' | 'idle', paneFocused: boolean, ctx: Ctx,
 ): Step {
   const claude: ClaudeStatus = status === 'idle' ? 'done' : status
-  if (claude === 'busy') return step({ ...s, claude, pausedByClaude: false }, ctx)
+  if (claude === 'busy') {
+    // An answer given during the pause has no timer yet: give it one.
+    const effects: Effect[] = s.pausedByClaude && s.awaitingNext ? [{ type: 'scheduleNext', ms: nextDelay('correct', 0) }] : []
+    return step({ ...s, claude, pausedByClaude: false }, ctx, effects)
+  }
   if (s.claude !== 'busy') return step({ ...s, claude }, ctx)
   const effects: Effect[] = paneFocused && canPlay(s, ctx.prefs) ? [{ type: 'play', text: 'OK' }] : []
   return step({ ...s, claude, pausedByClaude: true }, ctx, effects)

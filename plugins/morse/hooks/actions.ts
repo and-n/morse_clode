@@ -44,6 +44,14 @@ export async function loadSession($: Engine): Promise<void> {
   const prefs = loadPrefs(await $.store.get(PREFS_KEY))
   const progress = loadProgress(await $.store.get(PROGRESS_KEY))
   await update($, sessionAtom, s => ({ ...s, prefs, progress, trainer: initialState(prefs, progress) }))
+  // `$.audio.play` plays only on macOS; elsewhere it resolves silently, so say so up front.
+  let platform: string | undefined
+  try {
+    platform = (await $.session.info()).platform
+  } catch {
+    platform = undefined
+  }
+  if (platform !== undefined && platform !== 'macos' && platform !== 'unknown') await soundUnavailable($)
 }
 
 async function context($: Engine, session: Session, freshProgress = false): Promise<Ctx> {
@@ -73,37 +81,39 @@ export async function handleClaude($: Engine, status: 'busy' | 'waiting' | 'idle
 async function onTimer($: Engine): Promise<void> {
   const session = await read($, sessionAtom)
   if (!session.trainer.awaitingNext) return
-  await applyStep($, autoAdvance(session.trainer, await context($, session)))
+  const focused = (await $.ui.panes()).find(p => p.id === PANE_ID)?.isFocused ?? false
+  await applyStep($, autoAdvance(session.trainer, await context($, session), focused))
 }
 
 /** Writes the step into the session and carries out its effects. */
 export async function applyStep($: Engine, step: Step): Promise<void> {
   await update($, sessionAtom, s => ({ ...s, trainer: step.state, prefs: step.prefs, progress: step.progress }))
-  let progressSaved = false
+  // Sound and timers first: a store write that fails (lock timeout) must not leave the exercise
+  // without its next step.
   for (const effect of step.effects) {
-    switch (effect.type) {
-      case 'play':
-        play($, effect.text, step.prefs.wpm)
-        break
-      case 'savePrefs':
-        await $.store.set(PREFS_KEY, savePrefsValue(step.prefs))
-        break
-      case 'saveAnswer':
-      case 'saveProgress':
-        // The answer is already in step.progress; write it once.
-        if (!progressSaved) await $.store.set(PROGRESS_KEY, saveProgressValue(step.progress))
-        progressSaved = true
-        break
-      case 'scheduleNext':
-        $.clock.after(effect.ms, () => void onTimer($))
-        break
-    }
+    if (effect.type === 'play') play($, effect.text, step.prefs.wpm)
+    if (effect.type === 'scheduleNext') $.clock.after(effect.ms, () => void onTimer($))
+  }
+  const savePrefs = step.effects.some(e => e.type === 'savePrefs')
+  // The answer is already in step.progress; write it once.
+  const saveProgress = step.effects.some(e => e.type === 'saveAnswer' || e.type === 'saveProgress')
+  try {
+    if (savePrefs) await $.store.set(PREFS_KEY, savePrefsValue(step.prefs))
+    if (saveProgress) await $.store.set(PROGRESS_KEY, saveProgressValue(step.progress))
+  } catch {
+    // Kept in the session; the next successful write stores it.
   }
 }
 
+// The clip playing now; a new clip stops it, since `$.audio.play` plays clips on top of each other.
+let currentClip: AbortController | undefined
+
 function play($: Engine, text: string, wpm: number): void {
-  $.audio.play({ base64: wavBase64(text, wpm), mime: 'audio/wav' })
-    .catch(() => soundUnavailable($))
+  currentClip?.abort()
+  const clip = new AbortController()
+  currentClip = clip
+  $.audio.play({ base64: wavBase64(text, wpm), mime: 'audio/wav' }, { signal: clip.signal })
+    .catch(() => (clip.signal.aborted ? undefined : soundUnavailable($)))
     .catch(() => {}) // the session may be gone by the time a clip fails
 }
 

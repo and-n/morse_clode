@@ -18,11 +18,11 @@ const PANE = {
   },
 } as const
 
-type Options = { fullscreen?: boolean; placed?: boolean; audio?: 'ok' | 'reject' }
+type Options = { fullscreen?: boolean; placed?: boolean; audio?: 'ok' | 'reject'; platform?: 'macos' | 'windows' | 'wsl' | 'linux' | 'unknown' }
 
 /** Starts a session with the store, panes, status and audio answered by the test. */
 async function start($: Engine, on: On, options: Options = {}) {
-  const { fullscreen = true, placed = true, audio = 'ok' } = options
+  const { fullscreen = true, placed = true, audio = 'ok', platform = 'macos' } = options
   const memory = memoryStore(on)
   mock.clock(on)
   const opens: unknown[] = []
@@ -31,6 +31,7 @@ async function start($: Engine, on: On, options: Options = {}) {
   on('command.register', () => ({ value: { command: 'morse' } }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('session.state', (_, e) => ({ status: e.status }))
+  on('session.info', () => ({ value: { transcriptPath: '', platform } }))
   on('ui.open', (_, e) => {
     opens.push(e)
     return { value: placed ? { isPlaced: true } : { isPlaced: false, reason: 'narrow' } }
@@ -117,4 +118,10 @@ test('rejected audio switches to silent with a notice', async ($, on) => {
   for (let i = 0; i < 50 && !/Sound unavailable/.test(drawn); i++) drawn = await text()
   expect(drawn).toMatch(/Sound unavailable/)
   expect(loadPrefs(memory.prefs).mode).toBe('silent')
+})
+
+test('Linux and Windows run in silent mode with a notice', async ($, on) => {
+  const { memory, text } = await start($, on, { platform: 'linux' })
+  expect(loadPrefs(memory.prefs).mode).toBe('silent')
+  expect(await text()).toMatch(/Sound unavailable/)
 })

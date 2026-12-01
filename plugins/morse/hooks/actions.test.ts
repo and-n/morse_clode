@@ -9,6 +9,7 @@ async function startSession($: Engine, on: On, stored: Record<string, unknown> =
   const memory = memoryStore(on, stored)
   on('command.register', () => ({ value: { command: 'morse' } }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('session.info', () => ({ value: { transcriptPath: '', platform: 'macos' } }))
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   const morse = async (args: string) => (await $.command.run({
     command: 'morse', args, origin: { kind: 'composer' }, presentation: { isFullscreen: true, columns: 160 },

@@ -57,7 +57,7 @@ export function paneLines(session: MorseSession, today: string): Line[] {
       })
     }
     if (f?.kind === 'hinted') lines.push({ text: `${f.correct ? '✓' : '✗'} hinted — doesn't count toward the next character`, color: 'subtle' })
-    if (t.awaitingNext && t.pausedByClaude) lines.push({ text: 'Enter — next', dim: true })
+    if (t.awaitingNext) lines.push({ text: 'Enter — next', dim: true })
   }
 
   if (t.hintOpen && t.screen === 'exercise') {
