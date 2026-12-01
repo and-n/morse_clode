@@ -172,7 +172,18 @@ async function setPrefs($: Engine, change: (p: Session['prefs']) => Session['pre
   return next
 }
 
-const USAGE = 'Usage: /morse [mode ear|silent] [speed 5–30] [auto on|off] [reset]'
+const USAGE = 'Usage: /morse [help] [mode ear|silent] [speed 5–30] [auto on|off] [reset]. How to practise: /morse help'
+
+export const HELP = [
+  'How to practise Morse code:',
+  '1. Focus the Morse pane: Ctrl+X Tab, or click it. Until then your keys go to the chat. (/morse opens it.)',
+  '2. Press Enter. Each new character starts with a card: listen, then press that character.',
+  '3. By ear: a character plays — press its key. Space plays it again.',
+  '   Silent: a character is shown — type its code with . (dot) and - (dash), then Enter. Backspace erases.',
+  '4. Tab shows the codes of the lesson\'s characters; answers given with it open don\'t count.',
+  '5. ↑ ↓ change the speed, ← → switch between by ear and silent, Esc goes back to the chat.',
+  'A new character unlocks once 18 of your last 20 answers are right.',
+].join('\n')
 
 /** `/morse` and its subcommands; returns the text shown in the transcript. */
 export async function runCommand($: Engine, args: string, isFullscreen: boolean): Promise<string> {
@@ -187,6 +198,7 @@ export async function runCommand($: Engine, args: string, isFullscreen: boolean)
       ? 'Morse pane opened. Esc returns to the chat.'
       : `Morse pane could not open${isFullscreen ? '' : ' here'}.`
   }
+  if (verb === 'help' && words.length === 1) return HELP
   if (verb === 'mode' && (value === 'ear' || value === 'silent') && words.length === 2) {
     const session = await read($, sessionAtom)
     if (value === 'ear' && !session.trainer.soundAvailable) return 'Sound is unavailable here; staying in silent mode.'

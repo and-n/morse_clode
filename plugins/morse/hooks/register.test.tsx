@@ -125,3 +125,15 @@ test('Linux and Windows run in silent mode with a notice', async ($, on) => {
   expect(loadPrefs(memory.prefs).mode).toBe('silent')
   expect(await text()).toMatch(/Sound unavailable/)
 })
+
+test('the pane shows how to focus it only while it lacks the focus', async ($, on) => {
+  await start($, on)
+  const draw = async (isFocused: boolean) => {
+    const ui = await $.ui.mount({ ...PANE, surface: 'terminal', props: { ...PANE.props, isFocused } })
+    const all = (await ui.findAll({ type: 'Text' })).map(t => t.text).join('\n')
+    await ui.unmount()
+    return all
+  }
+  expect(await draw(false)).toMatch(/Ctrl\+X Tab or click here/)
+  expect(await draw(true)).not.toMatch(/Ctrl\+X Tab/)
+})

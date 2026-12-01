@@ -28,7 +28,7 @@ export const register: Register = on => {
   })
 
   on('ui.render', { component: 'Pane', requestId: 'morse' }, async ($, e) => {
-    return drawPane(await readSession($), $.ui.resolve(e))
+    return drawPane(await readSession($), e.props.isFocused, $.ui.resolve(e))
   })
 
   on('ui.key', { component: 'Pane', requestId: 'morse' }, async ($, e, next) => {

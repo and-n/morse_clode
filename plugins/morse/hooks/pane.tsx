@@ -14,16 +14,23 @@ export const INTRO = [
   'Every character is a mix of short (·) and long (─) signals.',
   'A dash is three dots long: K = ─·─, M = ──.',
   'You learn by the Koch method: two characters first, then one at a time.',
+  'By ear: a character plays — press its key.',
+  'Silent: a character is shown — type its code with . and -, then Enter.',
   'Hints any time: Tab.   Press Enter to start.',
 ]
+
+/** Shown first while the pane lacks the focus: until then every key goes to the chat. */
+export const FOCUS_HINT = 'Keys go to the chat — Ctrl+X Tab or click here to practise'
 
 export const KEYS = 'space replay · tab hints · ↑↓ speed · ←→ mode · esc chat'
 
 type Line = { text: string; color?: 'success' | 'error' | 'warning' | 'subtle'; bold?: boolean; dim?: boolean }
 
-export function paneLines(session: MorseSession, today: string): Line[] {
+export function paneLines(session: MorseSession, today: string, isFocused: boolean): Line[] {
   const { trainer: t, prefs, progress } = session
   const lines: Line[] = []
+
+  if (!isFocused) lines.push({ text: FOCUS_HINT, color: 'warning', bold: true })
 
   if (t.pausedByClaude) {
     lines.push({
@@ -46,7 +53,7 @@ export function paneLines(session: MorseSession, today: string): Line[] {
   } else {
     lines.push(prefs.mode === 'ear'
       ? { text: '♪ Listen… then press the character.' }
-      : { text: `Character ${t.target} — type its code: ${drawCode(t.typed)}_` })
+      : { text: `Character ${t.target} — type its code (. dot, - dash, Enter): ${drawCode(t.typed)}_` })
     const f = t.feedback
     if (f?.kind === 'correct') lines.push({ text: '✓', color: 'success', bold: true })
     if (f?.kind === 'wrong') {
@@ -81,11 +88,11 @@ export function paneLines(session: MorseSession, today: string): Line[] {
   return lines
 }
 
-export function drawPane(session: MorseSession, elements: PaneElements) {
+export function drawPane(session: MorseSession, isFocused: boolean, elements: PaneElements) {
   const { Box, Text } = elements
   return (
     <Box flexDirection="column">
-      {paneLines(session, localDate(new Date())).map(line => (
+      {paneLines(session, localDate(new Date()), isFocused).map(line => (
         <Text color={line.color} bold={line.bold} dimColor={line.dim}>{line.text}</Text>
       ))}
     </Box>

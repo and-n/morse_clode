@@ -44,3 +44,11 @@ test('unknown arguments show the usage', async ($, on) => {
   const { morse } = await startSession($, on)
   expect(await morse('dance')).toContain('Usage: /morse')
 })
+test('/morse help explains how to practise; the usage points to it', async ($, on) => {
+  const { morse } = await startSession($, on)
+  const help = await morse('help')
+  expect(help).toMatch(/Ctrl\+X Tab/)
+  expect(help).toMatch(/By ear: .*press its key/)
+  expect(help).toMatch(/Silent: .*type its code/)
+  expect(await morse('dance')).toContain('/morse help')
+})

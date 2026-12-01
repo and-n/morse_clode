@@ -68,11 +68,18 @@ claude plugin marketplace remove morse-clode
 
 ## Use
 
-1. **Give Claude a task.** While it works, the Morse pane appears next to the chat (or the status line shows `Morse: /morse` — run `/morse` to open the pane).
-2. **Switch to the pane** with `Ctrl+X Tab` or a click. The first time, read the four-line introduction and press `Enter`.
-3. **Meet K and M.** Each new character starts with a card; press that character to begin.
-4. **Answer.** By ear, press the key of the character you heard. Silent, type its code (`.` dot, `-` dash) and press `Enter`.
-5. **Go back to the chat** with `Esc` whenever you like. When Claude is done or waiting for you, the pane says so and stops handing out exercises; press `Enter` to keep practising.
+You answer **in the Morse pane, not in the chat prompt**. The pane takes your keys only while it has the focus; until then it says *Keys go to the chat — Ctrl+X Tab or click here to practise*.
+
+1. **Give Claude a task.** While it works, the Morse pane appears next to the chat (or the status line shows `Morse: /morse` — run `/morse` to open the pane with the focus).
+2. **Switch to the pane** with `Ctrl+X Tab` (press `Ctrl+X`, release, then `Tab`) or a click. The first time, read the short introduction and press `Enter`.
+3. **Meet K and M.** Each new character starts with a card that shows its code and plays it; press that character to begin.
+4. **Answer.**
+   - *By ear* (the default): a character plays — press its key, e.g. `K`. No `Enter` needed. `Space` plays it again.
+   - *Silent* (switch with `←` / `→`): a character is shown — type its code with `.` (dot) and `-` (dash), e.g. `-.-` for K, then press `Enter`.
+5. **Stuck?** `Tab` shows the codes of the lesson's characters. Answers given with them open don't count toward the next character.
+6. **Go back to the chat** with `Esc` whenever you like. When Claude is done or waiting for you, the pane says so and stops handing out exercises; press `Enter` in the pane to keep practising.
+
+`/morse help` prints these steps in the chat.
 
 ### Keys (while the pane has the focus)
 
@@ -92,6 +99,7 @@ claude plugin marketplace remove morse-clode
 | Command | What it does |
 | --- | --- |
 | `/morse` | open the pane (and let it open by itself again this session) |
+| `/morse help` | how to practise, step by step |
 | `/morse mode ear` · `/morse mode silent` | choose the mode |
 | `/morse speed 18` | set the speed, 5–30 WPM (default 15) |
 | `/morse auto off` · `/morse auto on` | stop or resume opening the pane while Claude works |
@@ -101,7 +109,7 @@ claude plugin marketplace remove morse-clode
 
 - **The pane doesn't appear by itself.** It only does in the fullscreen layout from 144 columns, and not after you closed it in this session. Run `/morse`; check `/morse auto on`.
 - **No sound.** Sound needs macOS. If playback fails, the trainer switches to silent mode and says so.
-- **Keys do nothing.** The pane takes keys only while it has the focus: `Ctrl+X Tab` or click it.
+- **Keys do nothing, or land in the chat prompt.** The pane takes keys only while it has the focus: `Ctrl+X Tab` or click it. A pane without the focus says so on its first line.
 - **"Switch the keyboard layout to EN".** You typed a character that isn't on a QWERTY/ЙЦУКЕН key; switch the layout.
 
 ## Privacy
