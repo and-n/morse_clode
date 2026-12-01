@@ -132,3 +132,21 @@ test('a read that overlaps a write of this session defers to the session', async
   await late
   expect(loadPrefs(memory.prefs).wpm).toBe(18); expect(loadPrefs(memory.prefs).autoOpen).toBe(false)
 })
+test('a read that started while this session\'s write was on its way does not undo it', async ($, on) => {
+  const control: StoreControl = { holdWrites: true, held: [] }
+  const { memory, morse } = await startSession($, on, {}, control)
+  const first = morse('speed 18')                                         // its write waits
+  for (let i = 0; i < 100 && (control.held ?? []).length === 0; i++) await morse('help')
+  control.holdNextRead = 'prefs'
+  const second = morse('auto off')                                        // its read takes 15 WPM, then waits
+  for (let i = 0; i < 100 && !control.releaseRead; i++) await morse('help')
+  control.held?.shift()?.()                                               // the first write lands
+  await first
+  control.releaseRead?.()
+  for (let i = 0; i < 100; i++) {
+    control.held?.shift()?.()
+    await morse('help')
+  }
+  await second
+  expect(loadPrefs(memory.prefs).wpm).toBe(18); expect(loadPrefs(memory.prefs).autoOpen).toBe(false)
+})

@@ -296,8 +296,9 @@ test('a failed write is retried even while reads fail', async ($, on) => {
 
 test('changes made while the store could never be read say they are not saved', async ($, on) => {
   const { } = await start($, on, { control: { failReads: true } })
-  expect((await morse($, 'speed 18')).text).toMatch(/not saved/)
-  expect((await morse($, 'reset confirm')).text).toMatch(/not saved/)
+  for (const args of ['speed 18', 'reset confirm', 'groups off', 'auto off', 'mode silent']) {
+    expect((await morse($, args)).text).toMatch(/not saved/)
+  }
 })
 
 test('a step reads stored prefs, but not ones this session has written since', async ($, on) => {
@@ -310,4 +311,40 @@ test('a step reads stored prefs, but not ones this session has written since', a
   control.releaseRead?.()
   await step
   expect(loadPrefs(memory.prefs).wpm).toBe(18); expect(loadPrefs(memory.prefs).mode).toBe('silent')
+})
+
+test('a read that started before this session switched mode does not undo the switch', async ($, on) => {
+  const control: StoreControl = {}
+  const { memory } = await start($, on, { control })
+  await morse($, 'speed 16')                                   // the store holds prefs, by ear
+  control.holdNextRead = 'prefs'
+  const late = morse($, 'auto off')                            // its read takes "by ear", then waits
+  for (let i = 0; i < 100 && !control.releaseRead; i++) await morse($, 'help')
+  await morse($, 'mode silent')                                // stored meanwhile
+  control.releaseRead?.()
+  await late
+  expect(loadPrefs(memory.prefs).mode).toBe('silent'); expect(loadPrefs(memory.prefs).autoOpen).toBe(false)
+})
+
+test('asking for the mode this session already has stores it as the choice', async ($, on) => {
+  const { memory } = await start($, on)
+  memory.prefs = savePrefsValue({ ...DEFAULT_PREFS, mode: 'silent' })   // another session chose silent
+  expect((await morse($, 'mode ear')).text).toBe('Mode: by ear.')        // by ear here already
+  expect(loadPrefs(memory.prefs).mode).toBe('ear')
+})
+
+test('a read the session never took in does not let its defaults be stored', async ($, on) => {
+  const stored = { prefs: savePrefsValue({ ...DEFAULT_PREFS, wpm: 22, introSeen: true, ladder: false }) }
+  const control: StoreControl = { failReads: true }
+  const { memory } = await start($, on, { stored, control })              // the session starts on defaults
+  control.failReads = false
+  await $.session.state({ status: 'busy' })                              // reads the prefs for auto-open only
+  control.failReads = true
+  expect((await morse($, 'auto off')).text).toMatch(/not saved/)
+  expect(memory.prefs).toEqual(stored.prefs)
+})
+
+test('a write that failed says it is not saved yet', async ($, on) => {
+  const { } = await start($, on, { control: { failWrites: true } })
+  expect((await morse($, 'speed 18')).text).toMatch(/not saved yet/)
 })

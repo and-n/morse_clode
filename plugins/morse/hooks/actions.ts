@@ -48,13 +48,15 @@ type Stored = Session['prefs'] | Session['progress']
 //   the session's own value is the one to use. One writer per key (`flush`) stores the latest such
 //   value, so writes never land out of order; after a failure it tries again at the next read or
 //   change, in the background. The session atom keeps a copy (`pending`) for a hot reload.
-// - Nothing is written before a read of the key succeeded here (`known`), nor over a value a
-//   newer plugin version wrote (`newer`).
+// - Nothing is written unless the session's value was taken from the store here (`synced`: so a
+//   session that started on defaults never writes them over the person's), nor over a value a
+//   newer plugin version wrote (`newer`). `known`: a read of the key succeeded here.
 // - `writes` counts the writes started, so a value read before one of them is not used after it
 //   (`current`).
 // Kept in module memory, not read back from the atom: one dispatch's reads of `$.state` all see
 // the moment it started.
 const known: Partial<Record<StoreKey, boolean>> = {}
+const synced: Partial<Record<StoreKey, boolean>> = {}
 const newer: Partial<Record<StoreKey, boolean>> = {}
 const writes: Partial<Record<StoreKey, number>> = {}
 const latest: Partial<Record<StoreKey, { value: Stored }>> = {}
@@ -62,7 +64,7 @@ const flushing: Partial<Record<StoreKey, Promise<void>>> = {}
 /** The mode the store held when last read or written: kept by a pref change that cannot read it now. */
 let storedMode: Session['prefs']['mode'] | undefined
 
-const writable = (key: StoreKey) => known[key] === true && newer[key] !== true
+const writable = (key: StoreKey) => synced[key] === true && newer[key] !== true
 const pendingOf = (s: Session, key: StoreKey): Stored | null => (key === PREFS_KEY ? s.pending.prefs : s.pending.progress)
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
@@ -85,7 +87,8 @@ function store($: Engine, key: StoreKey, value: Stored): Promise<void> {
 /** ' (not saved: why)' where a change to `key` stays in this session; '' where it is stored. */
 function notSaved(key: StoreKey): string {
   if (newer[key]) return ' (not saved: the store belongs to a newer version of the plugin)'
-  if (!known[key]) return ' (not saved: the store could not be read)'
+  if (!synced[key]) return ' (not saved: the store could not be read)'
+  if (latest[key]) return ' (not saved yet: the store was busy; it is tried again)'
   return ''
 }
 
@@ -94,6 +97,8 @@ function notSaved(key: StoreKey): string {
  * over; `undefined` where the session's own value is to be used instead.
  */
 async function fromStore<T>($: Engine, key: StoreKey, load: (raw: unknown) => T): Promise<T | undefined> {
+  const at = writes[key] ?? 0
+  const busy = latest[key] !== undefined
   let raw: unknown
   try {
     raw = await $.store.get(key)
@@ -104,11 +109,12 @@ async function fromStore<T>($: Engine, key: StoreKey, load: (raw: unknown) => T)
   known[key] = true
   newer[key] = isNewerVersion(raw)
   if (newer[key]) return undefined
-  if (key === PREFS_KEY) storedMode = loadPrefs(raw).mode
-  if (latest[key]) {
-    void flush($, key)
+  // A read that overlapped a write of this session may hold what that write replaced.
+  if (busy || latest[key] || (writes[key] ?? 0) !== at) {
+    if (latest[key]) void flush($, key)
     return undefined
   }
+  if (key === PREFS_KEY) storedMode = loadPrefs(raw).mode
   return load(raw)
 }
 
@@ -153,6 +159,9 @@ export async function loadSession($: Engine): Promise<void> {
     if (value !== null) latest[key] = { value }
   }
   const [prefs, progress] = await Promise.all([fromStore($, PREFS_KEY, loadPrefs), fromStore($, PROGRESS_KEY, loadProgress)])
+  // Taken from the store, or ahead of it with a restored value to store.
+  if (prefs !== undefined || (latest.prefs && known.prefs)) synced.prefs = true
+  if (progress !== undefined || (latest.progress && known.progress)) synced.progress = true
   await update($, sessionAtom, s => {
     const p = prefs ?? s.prefs, q = progress ?? s.progress
     return { ...s, prefs: p, progress: q, trainer: initialState(p, q) }
@@ -217,19 +226,22 @@ async function apply(
   const out: { step?: Step; prefs?: Session['prefs']; progress?: Session['progress'] } = {}
   await update($, sessionAtom, s => {
     const storedPrefs = current(m.prefs, PREFS_KEY, m.writesAt.prefs)
+    const storedProgress = current(m.progress, PROGRESS_KEY, m.writesAt.progress)
+    if (storedPrefs !== undefined) synced.prefs = true
+    if (storedProgress !== undefined) synced.progress = true
     const prefs = withOwnMode(storedPrefs, s.prefs)
-    const progress = current(m.progress, PROGRESS_KEY, m.writesAt.progress) ?? s.progress
+    const progress = storedProgress ?? s.progress
     const step = compute(s.trainer, { prefs, progress, today: m.today, now: m.now, random: Math.random })
     out.step = step
     out.prefs = out.progress = undefined
     if (!step.handled) return s
     let next: Session = { ...s, trainer: step.state, prefs: step.prefs, progress: step.progress }
-    if (step.effects.some(e => e.type === 'savePrefs')) {
+    if (step.effects.some(e => e.type === 'savePrefs') && writable(PREFS_KEY)) {
       out.prefs = prefsToStore(s.prefs, step.prefs, keptMode(storedPrefs))
       next = staged(next, PREFS_KEY, out.prefs)
     }
     // The answer is already in step.progress; store it once.
-    if (step.effects.some(e => e.type === 'saveAnswer' || e.type === 'saveProgress')) {
+    if (step.effects.some(e => e.type === 'saveAnswer' || e.type === 'saveProgress') && writable(PROGRESS_KEY)) {
       out.progress = step.progress
       next = staged(next, PROGRESS_KEY, out.progress)
     }
@@ -267,8 +279,7 @@ export async function handleClaude($: Engine, status: 'busy' | 'waiting' | 'idle
 
 /** The timer after an answer to `exercise`: the next exercise, unless paused for Claude or already moved on. */
 async function onTimer($: Engine, exercise: number): Promise<void> {
-  const session = await read($, sessionAtom)
-  if (!session.trainer.awaitingNext || session.trainer.exercise !== exercise) return
+  // No precheck on a read of the session: `autoAdvance` decides on the state as it is written.
   const focused = (await $.ui.panes()).find(p => p.id === PANE_ID)?.isFocused ?? false
   await apply($, await moment($), (trainer, ctx) => autoAdvance(trainer, ctx, focused, exercise))
 }
@@ -321,7 +332,7 @@ export async function followClaude(
     return
   }
   // As stored: `/morse auto off` in another session counts here too.
-  const prefs = (await fromStore($, PREFS_KEY, loadPrefs)) ?? session.prefs
+  const prefs = (await fromStore($, PREFS_KEY, loadPrefs)) ?? (latest.prefs?.value as Session['prefs'] | undefined) ?? session.prefs
   if (!prefs.autoOpen) return
   if (!mine && isFullscreen === true && session.autoOpenThisSession) {
     const opened = await $.ui.open({ id: PANE_ID, title: PANE_TITLE })
@@ -343,14 +354,19 @@ export async function closedByPerson($: Engine): Promise<void> {
  * Changes prefs as the store holds them (another session's changes stay), in the session and the
  * store; the stored mode stays the one last switched to.
  */
-async function setPrefs($: Engine, change: (p: Session['prefs']) => Session['prefs']): Promise<Session> {
+async function setPrefs(
+  $: Engine, change: (p: Session['prefs']) => Session['prefs'], chosenMode?: Session['prefs']['mode'],
+): Promise<Session> {
   const at = writes.prefs ?? 0
   const stored = await fromStore($, PREFS_KEY, loadPrefs)
   const out: { value?: Session['prefs'] } = {}
   const next = await update($, sessionAtom, s => {
     const fresh = current(stored, PREFS_KEY, at)
+    if (fresh !== undefined) synced.prefs = true
     const prefs = change(withOwnMode(fresh, s.prefs))
-    out.value = prefsToStore(s.prefs, prefs, keptMode(fresh))
+    out.value = undefined
+    if (!writable(PREFS_KEY)) return { ...s, prefs }
+    out.value = chosenMode === undefined ? prefsToStore(s.prefs, prefs, keptMode(fresh)) : { ...prefs, mode: chosenMode }
     return staged({ ...s, prefs }, PREFS_KEY, out.value)
   })
   if (out.value) await store($, PREFS_KEY, out.value)
@@ -390,7 +406,10 @@ export async function runCommand($: Engine, args: string, isFullscreen: boolean)
   if (verb === 'mode' && (value === 'ear' || value === 'silent') && words.length === 2) {
     const session = await read($, sessionAtom)
     if (value === 'ear' && !session.trainer.soundAvailable) return 'Sound is unavailable here; staying in silent mode.'
-    await (await apply($, await moment($, true), (trainer, ctx) => setMode(trainer, ctx, value)))?.stored
+    const applied = await apply($, await moment($, true), (trainer, ctx) => setMode(trainer, ctx, value))
+    await applied?.stored
+    // Asked for the mode this session already has: still the person's choice, so it is stored.
+    if (applied && !applied.step.effects.some(e => e.type === 'savePrefs')) await setPrefs($, p => p, value)
     return `Mode: ${value === 'ear' ? 'by ear' : 'silent'}${notSaved(PREFS_KEY)}.`
   }
   if (verb === 'speed' && words.length === 2) {
@@ -416,9 +435,14 @@ export async function runCommand($: Engine, args: string, isFullscreen: boolean)
   }
   if (verb === 'reset' && value === 'confirm' && words.length === 2) {
     await fromStore($, PROGRESS_KEY, loadProgress) // notices a store that is unreadable or a newer version's
+    if (known.progress) synced.progress = true    // a reset needs nothing from the store but that it can be read
     const progress = newProgress()
-    await update($, sessionAtom, s => staged({ ...s, progress, trainer: initialState(s.prefs, progress) }, PROGRESS_KEY, progress))
-    await store($, PROGRESS_KEY, progress)
+    const staging = writable(PROGRESS_KEY)
+    await update($, sessionAtom, s => {
+      const next = { ...s, progress, trainer: initialState(s.prefs, progress) }
+      return staging ? staged(next, PROGRESS_KEY, progress) : next
+    })
+    if (staging) await store($, PROGRESS_KEY, progress)
     const note = notSaved(PROGRESS_KEY)
     return note === '' ? 'Morse progress reset.' : `Morse progress reset in this session only${note}.`
   }
