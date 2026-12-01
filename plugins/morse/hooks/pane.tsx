@@ -1,7 +1,7 @@
 // Draws the Morse pane from the session state. Display only: no `$` calls here.
 
 import type { Elements, RenderSurface } from 'claude-code'
-import { answersToUnlock, lessonChars, localDate, MAX_GROUP, streakDays, windowAccuracy } from '../src/course'
+import { answersToUnlock, lessonChars, localDate, MAX_GROUP, stepName, streakDays, windowAccuracy } from '../src/course'
 import { codeOf } from '../src/morse'
 import { isGroup, matchedPositions } from '../src/trainer'
 import type { MorseSession } from '../types'
@@ -73,7 +73,7 @@ export function paneLines(session: MorseSession, today: string, isFocused: boole
         bold: true,
       })
     }
-    if (f?.kind === 'hinted') lines.push({ text: `${f.correct ? '✓' : '✗'} hinted — doesn't count toward the next character`, color: 'subtle' })
+    if (f?.kind === 'hinted') lines.push({ text: `${f.correct ? '✓' : '✗'} hinted — doesn't count toward your progress`, color: 'subtle' })
     if (f?.kind === 'group') lines.push(...groupFeedback(f))
     if (t.awaitingNext) lines.push({ text: 'Enter — next', dim: true })
   }
@@ -102,14 +102,12 @@ export function paneLines(session: MorseSession, today: string, isFocused: boole
   return lines
 }
 
-const stepName = (length: number) => (length === 1 ? 'singles' : length === 2 ? 'pairs' : `groups of ${length}`)
-
 /** A scored group: ✓, or ✗ with what was typed and the code of every character missed. */
 function groupFeedback(f: { expected: string; typed: string; hinted: boolean }): Line[] {
   const matched = matchedPositions(f.expected, f.typed)
   const missed = [...f.expected].flatMap((c, i) => matched[i] ? [] : [`${i + 1} ${c} ${drawCode(codeOf(c) ?? '')}`])
   const mark = f.typed === f.expected ? '✓' : '✗'
-  if (f.hinted) return [{ text: `${mark} ${f.expected} hinted — doesn't count toward the next character`, color: 'subtle' }]
+  if (f.hinted) return [{ text: `${mark} ${f.expected} hinted — doesn't count toward your progress`, color: 'subtle' }]
   if (missed.length === 0) return [{ text: `${mark} ${f.expected}`, color: 'success', bold: true }]
   return [
     { text: `${mark} ${f.expected} — you typed ${f.typed.padEnd(f.expected.length, '_')}`, color: 'error', bold: true },

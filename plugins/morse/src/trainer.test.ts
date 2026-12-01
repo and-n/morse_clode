@@ -274,3 +274,30 @@ test('no "OK" over a clip that is still playing', () => {
 test('the ladder is on by default and starts with single characters', () => {
   expect(DEFAULT_PREFS.ladder).toBe(true); expect(newProgress().groupLength).toBe(1)
 })
+
+// Ladder review fixes.
+test('switching to by ear starts a fresh exercise of the step\'s length, and plays it', () => {
+  const s = press(withProgress(exerciseOn('K', 'silent'), { groupLength: 3 }), 'left')
+  expect(s.prefs.mode).toBe('ear'); expect(s.state.target?.length).toBe(3)
+  expect(s.effects).toContainEqual({ type: 'play', text: s.state.target })
+  expect(s.effects).toContainEqual({ type: 'savePrefs' })
+  const single = press(exerciseOn('K', 'silent'), 'left')
+  expect(single.effects.some(e => e.type === 'play')).toBe(true)
+  const answered = press(exerciseOn('K', 'silent'), '-', '.', '-', 'return', 'left')   // answered: stays on screen
+  expect(answered.state.feedback).toEqual({ kind: 'correct' }); expect(answered.state.target).toBe('K')
+})
+test('switching mode keeps the pause for Claude', () => {
+  const pausedPair = withState(exerciseOn('KM'), { pausedByClaude: true, claude: 'done' })
+  expect(press(pausedPair, 'left').state.pausedByClaude).toBe(true)
+  const pausedSilent = withState(exerciseOn('K', 'silent'), { pausedByClaude: true, claude: 'done' })
+  expect(press(pausedSilent, 'left').state.pausedByClaude).toBe(true)
+})
+test('a step up is announced on the first run of the new length only', () => {
+  const s = press(withProgress(exerciseOn('K'), { window: Array(19).fill('correct') }), 'k', 'return')
+  expect(s.state.notice).toBe('Step 2/5: pairs — type both characters you hear')
+  const next = press(s, ...lower(s.state.target ?? ''), 'return')
+  expect(next.state.target?.length).toBe(2); expect(next.state.notice).toBe(null)
+  const three = press(withProgress(exerciseOn('KM'), { groupLength: 3 }), 'k', 'm', 'return')
+  expect(three.state.notice).toBe('Step 3/5: groups of 3 — type all 3 characters you hear')
+  expect(press(exerciseOn('K'), 'k', 'return').state.notice).toBe(null)                // singles: nothing to announce
+})

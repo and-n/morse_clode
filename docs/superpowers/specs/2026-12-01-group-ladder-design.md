@@ -36,5 +36,11 @@ then a new character.
   fresh window; the next exercise is one longer.
 - **Pane.** The footer shows the step by ear with groups on — `step 2/5: pairs · 6 to the next
   step`, and at fives `… to the next character`. The introduction mentions the ladder.
+- **Step-ups are announced.** The first run of a new length carries a notice
+  (`Step 2/5: pairs — type both characters you hear`). Switching to by ear starts a fresh run of
+  the step's length, which plays; a pause for Claude survives a mode switch.
+- **Mixed versions.** An older plugin version (another session not yet updated, or a downgrade)
+  reads the store but drops `ladder` and `groupLength` when it writes: the ladder turns back on and
+  the step falls back to singles. Accepted: it only happens while versions are mixed.
 - **Prefs.** The pref is `ladder` (default on). The earlier `groups` pref (default off) is ignored,
   so nobody keeps the old opt-in by accident. `/morse groups on|off` sets it.

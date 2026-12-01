@@ -55,7 +55,7 @@ test('a group answer: right; wrong with the missed codes; hinted', () => {
   expect(wrong).toContain('✗ KMMKM — you typed KMK__')
   expect(wrong).toContain('Missed: 3 M ──  ·  5 M ──')            // KMK lines up with K M _ K _
   expect(wrong).toContain('Enter — next')
-  expect(text('KMMKM', true)).toContain("✓ KMMKM hinted — doesn't count toward the next character")
+  expect(text('KMMKM', true)).toContain("✓ KMMKM hinted — doesn't count toward your progress")
 })
 
 test('the introduction tells about the ladder', () => {

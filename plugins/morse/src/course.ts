@@ -25,6 +25,9 @@ export const PASS_CORRECT = 18
 export const START_UNLOCKED = 2
 /** The top of the group ladder: groups of five, as in the classic Koch drill. */
 export const MAX_GROUP = 5
+
+/** A step of the ladder by name: singles, pairs, groups of 3… */
+export const stepName = (length: number) => (length === 1 ? 'singles' : length === 2 ? 'pairs' : `groups of ${length}`)
 const MAX_DAYS = 400
 
 export function newProgress(): Progress {

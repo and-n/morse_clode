@@ -1,7 +1,7 @@
 // The trainer as a pure state machine: a key press (or Claude's status) in, a new state plus
 // effects out. Effects are carried out by hooks/actions.ts.
 
-import { recordAnswer, type Mode, type Outcome, type Progress } from './course'
+import { MAX_GROUP, recordAnswer, stepName, type Mode, type Outcome, type Progress } from './course'
 import { nextChar, nextGroup } from './generator'
 import { normalizeKey } from './layout'
 import { codeOf, KOCH_ORDER, segments } from './morse'
@@ -287,8 +287,13 @@ export function advance(s: TrainerState, ctx: Ctx): Step {
   const target = length > 1 ? nextGroup(p, s.recent, ctx.random, length) : nextChar(p, s.recent, ctx.random)
   const recent = [...s.recent, ...target].slice(-2)
   const effects: Effect[] = canPlay(s, ctx.prefs) ? [{ type: 'play', text: target }] : []
-  return step({ ...cleared, screen: 'exercise', card: null, target, recent }, ctx, effects)
+  // The first run of a new length says what changed.
+  const notice = length > 1 && [...(s.target ?? '')].length !== length ? stepNotice(length) : null
+  return step({ ...cleared, screen: 'exercise', card: null, target, recent, notice }, ctx, effects)
 }
+
+const stepNotice = (length: number) =>
+  `Step ${length}/${MAX_GROUP}: ${stepName(length)} — type ${length === 2 ? 'both' : `all ${length}`} characters you hear`
 
 /**
  * The timer set for `exercise` moves on to the next exercise. Does nothing once that exercise is
@@ -330,16 +335,23 @@ function toggleMode(s: TrainerState, ctx: Ctx): Step {
 }
 
 /**
- * Every change of mode: the pane's arrows, `/morse mode`, lost sound. Groups are by ear, so an
- * unanswered one gives way to a fresh single exercise in silent mode.
+ * Every change of mode: the pane's arrows, `/morse mode`, lost sound. An unanswered exercise starts
+ * afresh where the old one no longer fits: by ear, a run of the step's length that plays (the
+ * character was shown as text in silent mode); silent, a single in place of a group. A pause for
+ * Claude stays.
  */
 export function setMode(s: TrainerState, ctx: Ctx, mode: Mode): Step {
   if (mode === ctx.prefs.mode) return step(s, ctx)
   if (mode === 'ear' && !s.soundAvailable) return step({ ...s, notice: NOTICE_NO_SOUND }, ctx)
   const changed = { ...ctx, prefs: { ...ctx.prefs, mode } }
-  if (mode === 'silent' && isGroup(s.target) && !s.awaitingNext) {
+  const unanswered = s.screen === 'exercise' && s.target !== null && !s.awaitingNext
+  if (unanswered && (mode === 'ear' || isGroup(s.target))) {
     const fresh = advance(s, changed)
-    return { ...fresh, effects: [{ type: 'savePrefs' }, ...fresh.effects] }
+    return {
+      ...fresh,
+      state: { ...fresh.state, pausedByClaude: s.pausedByClaude },
+      effects: [{ type: 'savePrefs' }, ...fresh.effects],
+    }
   }
   // An answered exercise keeps what was typed on screen until the next one.
   return { ...step({ ...s, typed: s.awaitingNext ? s.typed : '', notice: null }, changed), effects: [{ type: 'savePrefs' }] }
