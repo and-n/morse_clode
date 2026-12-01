@@ -32,7 +32,7 @@ export function lessonChars(p: Progress): string[] {
 }
 
 export function newestChar(p: Progress): string {
-  return KOCH_ORDER[p.unlocked - 1]
+  return KOCH_ORDER.charAt(p.unlocked - 1)
 }
 
 const emptyTally = (): Tally => ({ correct: 0, wrong: 0, hinted: 0 })
@@ -55,7 +55,7 @@ export function recordAnswer(
   next = { ...next, window }
   if (qualifies(window) && p.unlocked < KOCH_ORDER.length) {
     next = { ...next, unlocked: p.unlocked + 1, window: [] }
-    return { progress: next, unlocked: KOCH_ORDER[p.unlocked] }
+    return { progress: next, unlocked: KOCH_ORDER.charAt(p.unlocked) }
   }
   return { progress: next }
 }

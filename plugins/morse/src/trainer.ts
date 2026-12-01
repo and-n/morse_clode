@@ -56,7 +56,7 @@ export function initialState(prefs: Prefs, progress: Progress): TrainerState {
   const needsCard = prefs.introSeen && progress.introduced < progress.unlocked
   return {
     screen: !prefs.introSeen ? 'intro' : needsCard ? 'card' : 'exercise',
-    card: needsCard ? KOCH_ORDER[progress.introduced] : null,
+    card: needsCard ? KOCH_ORDER.charAt(progress.introduced) : null,
     target: null,
     typed: '',
     hintOpen: false,
@@ -164,7 +164,7 @@ export function advance(s: TrainerState, ctx: Ctx): Step {
   const cleared = { ...s, typed: '', feedback: null, awaitingNext: false, pausedByClaude: false, notice: null }
   const p = ctx.progress
   if (p.introduced < p.unlocked) {
-    const card = KOCH_ORDER[p.introduced]
+    const card = KOCH_ORDER.charAt(p.introduced)
     const effects: Effect[] = canPlay(s, ctx.prefs) ? [{ type: 'play', text: `${card} ${card} ${card}` }] : []
     return step({ ...cleared, screen: 'card', card, target: null }, ctx, effects)
   }

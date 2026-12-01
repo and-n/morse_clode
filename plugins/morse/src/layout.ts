@@ -9,7 +9,7 @@ const ROWS: ReadonlyArray<readonly [string, string]> = [
   ['ячсмитьбю', 'ZXCVBNM,.'],
 ]
 const BY_POSITION = new Map<string, string>(
-  ROWS.flatMap(([cyrillic, latin]) => [...cyrillic].map((c, i) => [c, latin[i]] as const)),
+  ROWS.flatMap(([cyrillic, latin]) => [...cyrillic].map((c, i) => [c, latin.charAt(i)] as const)),
 )
 
 /**

@@ -22,9 +22,9 @@ export function nextChar(p: Progress, recent: string[], random: () => number): s
     return 1 + 3 * (answered === 0 ? 0 : wrong / answered)
   })
   let pick = random() * weights.reduce((a, b) => a + b, 0)
-  for (let i = 0; i < candidates.length; i++) {
-    pick -= weights[i]
-    if (pick < 0) return candidates[i]
+  for (const [i, candidate] of candidates.entries()) {
+    pick -= weights[i] ?? 0
+    if (pick < 0) return candidate
   }
-  return candidates[candidates.length - 1]
+  return candidates.at(-1) ?? newest
 }
