@@ -50,5 +50,6 @@ test('/morse help explains how to practise; the usage points to it', async ($, o
   expect(help).toMatch(/Ctrl\+X Tab/)
   expect(help).toMatch(/By ear: .*press its key/)
   expect(help).toMatch(/Silent: .*type its code/)
+  expect(help).toMatch(/group of five/)
   expect(await morse('dance')).toContain('/morse help')
 })

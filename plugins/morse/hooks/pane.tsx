@@ -3,6 +3,7 @@
 import type { Elements, RenderSurface } from 'claude-code'
 import { answersToUnlock, lessonChars, localDate, streakDays, windowAccuracy } from '../src/course'
 import { codeOf } from '../src/morse'
+import { isGroup } from '../src/trainer'
 import type { MorseSession } from '../types'
 
 export type PaneElements = Elements[RenderSurface]
@@ -14,7 +15,7 @@ export const INTRO = [
   'Every character is a mix of short (·) and long (─) signals.',
   'A dash is three dots long: K = ─·─, M = ──.',
   'You learn by the Koch method: two characters first, then one at a time.',
-  'By ear: a character plays — press its key.',
+  'By ear: a character plays — press its key. Every third time a group of five plays: type all five.',
   'Silent: a character is shown — type its code with . and -, then Enter.',
   'Hints any time: Tab.   Press Enter to start.',
 ]
@@ -51,9 +52,12 @@ export function paneLines(session: MorseSession, today: string, isFocused: boole
   } else if (t.target === null) {
     lines.push({ text: 'Press Enter to start.' })
   } else {
-    lines.push(prefs.mode === 'ear'
-      ? { text: '♪ Listen… then press the character.' }
-      : { text: `Character ${t.target} — type its code (. dot, - dash, Enter): ${drawCode(t.typed)}_` })
+    const slots = [...t.target].map((_, i) => t.typed.charAt(i) || '_').join(' ')
+    lines.push(isGroup(t.target)
+      ? { text: `♪ Group of ${t.target.length} — type what you hear: ${slots}` }
+      : prefs.mode === 'ear'
+        ? { text: '♪ Listen… then press the character.' }
+        : { text: `Character ${t.target} — type its code (. dot, - dash, Enter): ${drawCode(t.typed)}_` })
     const f = t.feedback
     if (f?.kind === 'correct') lines.push({ text: '✓', color: 'success', bold: true })
     if (f?.kind === 'wrong') {
@@ -64,6 +68,7 @@ export function paneLines(session: MorseSession, today: string, isFocused: boole
       })
     }
     if (f?.kind === 'hinted') lines.push({ text: `${f.correct ? '✓' : '✗'} hinted — doesn't count toward the next character`, color: 'subtle' })
+    if (f?.kind === 'group') lines.push(...groupFeedback(f))
     if (t.awaitingNext) lines.push({ text: 'Enter — next', dim: true })
   }
 
@@ -86,6 +91,19 @@ export function paneLines(session: MorseSession, today: string, isFocused: boole
   })
   lines.push({ text: KEYS, dim: true })
   return lines
+}
+
+/** A scored group: ✓, or ✗ with what was typed and the code of every character missed. */
+function groupFeedback(f: { expected: string; typed: string; hinted: boolean }): Line[] {
+  const missed = [...f.expected].flatMap((c, i) =>
+    f.typed.charAt(i) === c ? [] : [`${i + 1} ${c} ${drawCode(codeOf(c) ?? '')}`])
+  const mark = missed.length === 0 ? '✓' : '✗'
+  if (f.hinted) return [{ text: `${mark} ${f.expected} hinted — doesn't count toward the next character`, color: 'subtle' }]
+  if (missed.length === 0) return [{ text: `${mark} ${f.expected}`, color: 'success', bold: true }]
+  return [
+    { text: `${mark} ${f.expected} — you typed ${f.typed.padEnd(f.expected.length, '_')}`, color: 'error', bold: true },
+    { text: `Missed: ${missed.join('  ·  ')}`, color: 'error' },
+  ]
 }
 
 export function drawPane(session: MorseSession, isFocused: boolean, elements: PaneElements) {

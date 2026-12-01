@@ -179,6 +179,7 @@ export const HELP = [
   '1. Focus the Morse pane: Ctrl+X Tab, or click it. Until then your keys go to the chat. (/morse opens it.)',
   '2. Press Enter. Each new character starts with a card: listen, then press that character.',
   '3. By ear: a character plays — press its key. Space plays it again.',
+  '   Every third time a group of five plays: type all five letters; the fifth checks them, Enter checks early.',
   '   Silent: a character is shown — type its code with . (dot) and - (dash), then Enter. Backspace erases.',
   '4. Tab shows the codes of the lesson\'s characters; answers given with it open don\'t count.',
   '5. ↑ ↓ change the speed, ← → switch between by ear and silent, Esc goes back to the chat.',

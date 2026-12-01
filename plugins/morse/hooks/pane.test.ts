@@ -35,3 +35,24 @@ test('a silent exercise says which keys type a code', () => {
   const lines = paneLines({ ...s, prefs: { ...s.prefs, mode: 'silent' } }, '2026-12-01', true).map(l => l.text)
   expect(lines).toContain('Character K — type its code (. dot, - dash, Enter): ─·_')
 })
+
+test('a group exercise shows the letters typed so far', () => {
+  const lines = paneLines(session({ target: 'KMMKM', typed: 'KM' }), '2026-12-01', true).map(l => l.text)
+  expect(lines).toContain('♪ Group of 5 — type what you hear: K M _ _ _')
+})
+
+test('a group answer: right; wrong with the missed codes; hinted', () => {
+  const text = (typed: string, hinted = false) => paneLines(session({
+    target: 'KMMKM', typed, awaitingNext: true, feedback: { kind: 'group', expected: 'KMMKM', typed, hinted },
+  }), '2026-12-01', true).map(l => l.text)
+  expect(text('KMMKM')).toContain('✓ KMMKM')
+  const wrong = text('KMK')
+  expect(wrong).toContain('✗ KMMKM — you typed KMK__')
+  expect(wrong).toContain('Missed: 3 M ──  ·  4 K ─·─  ·  5 M ──')
+  expect(wrong).toContain('Enter — next')
+  expect(text('KMMKM', true)).toContain("✓ KMMKM hinted — doesn't count toward the next character")
+})
+
+test('the introduction tells about the group of five', () => {
+  expect(INTRO.join('\n')).toMatch(/group of five/)
+})
