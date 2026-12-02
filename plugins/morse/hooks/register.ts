@@ -1,23 +1,25 @@
-// Carries the trainer's steps out through the engine: session state, the store, sound and timers.
-// Every function takes the engine interface `$`, so tests call them directly.
+// The plugin's hooks, and the trainer's steps carried out through the engine: session state, the
+// store, sound and timers. Every function that takes the engine interface `$` lives in this file,
+// beside the hooks: the plugin directory accepts `$` passed only to a function of the same file.
 
 import { atom, read, update } from 'claude-code'
-import type { EngineInterface } from 'claude-code'
+import type { EngineInterface, Register } from 'claude-code'
 import { localDate, newProgress } from '../src/course'
 import {
   isNewerVersion, loadPrefs, loadProgress, prefsToStore, PREFS_KEY, PROGRESS_KEY, savePrefsValue, saveProgressValue,
 } from '../src/prefs'
 import {
-  autoAdvance, claudeChanged, DEFAULT_PREFS, initialState, MAX_WPM, MIN_WPM, pressKey, setMode, soundLost,
-  type Ctx, type Step,
+  autoAdvance, claudeChanged, DEFAULT_PREFS, initialState, MAX_WPM, MIN_WPM, passesThrough, pressKey, setMode,
+  soundLost, type Ctx, type Step,
 } from '../src/trainer'
 import { wavBase64 } from '../src/wav'
+import { drawPane } from './pane'
 import type { MorseSession as Session } from '../types'
 
 type Engine = EngineInterface
 
-export const PANE_ID = 'morse'
-export const PANE_TITLE = 'Morse'
+const PANE_ID = 'morse'
+const PANE_TITLE = 'Morse'
 
 function emptySession(): Session {
   const progress = newProgress()
@@ -33,10 +35,10 @@ function emptySession(): Session {
 
 // Change the shape tag whenever `Session` changes: a value an older version stored is then
 // read as the initial value instead of being misread.
-export const sessionAtom = atom({ plugin: 'morse', key: 'session' } as const, emptySession(), { shape: 'session-8' })
+const sessionAtom = atom({ plugin: 'morse', key: 'session' } as const, emptySession(), { shape: 'session-8' })
 
 /** The session as the pane draws it. */
-export function readSession($: Engine): Promise<Session> {
+function readSession($: Engine): Promise<Session> {
   return read($, sessionAtom)
 }
 
@@ -150,7 +152,7 @@ async function writeLatest($: Engine, key: StoreKey): Promise<void> {
 }
 
 /** Reads prefs and progress from the store and starts the trainer. */
-export async function loadSession($: Engine): Promise<void> {
+async function loadSession($: Engine): Promise<void> {
   // A value an earlier copy of this code left unstored (a hot reload keeps the session) still wins;
   // it is stored once a read of the store succeeds here.
   const before = await read($, sessionAtom)
@@ -267,13 +269,13 @@ async function apply(
 }
 
 /** A key pressed in the pane; returns whether the key was used. Its store write goes on in the background. */
-export async function handleKey($: Engine, key: { key: string }): Promise<boolean> {
+async function handleKey($: Engine, key: { key: string }): Promise<boolean> {
   const applied = await apply($, await moment($, true), (trainer, ctx) => pressKey(trainer, key, ctx))
   return applied?.step.handled ?? false
 }
 
 /** Claude's session status changed. */
-export async function handleClaude($: Engine, status: 'busy' | 'waiting' | 'idle', paneFocused: boolean): Promise<void> {
+async function handleClaude($: Engine, status: 'busy' | 'waiting' | 'idle', paneFocused: boolean): Promise<void> {
   await apply($, await moment($), (trainer, ctx) => claudeChanged(trainer, status, paneFocused, ctx, currentClip !== undefined))
 }
 
@@ -305,18 +307,18 @@ function play($: Engine, text: string, wpm: number): void {
 }
 
 /** No player (not macOS, or `afplay` failed): fall back to silent mode and say so. */
-export async function soundUnavailable($: Engine): Promise<void> {
+async function soundUnavailable($: Engine): Promise<void> {
   await (await apply($, await moment($, true), (trainer, ctx) => soundLost(trainer, ctx)))?.stored
 }
 
-export const STATUS_HINT = 'Morse: /morse'
+const STATUS_HINT = 'Morse: /morse'
 
 /**
  * Claude's session status changed: update the trainer, and while Claude is busy either open the
  * pane (fullscreen only, never with focus, unless the person closed it this session or turned
  * auto-open off) or show how to open it in the status line.
  */
-export async function followClaude(
+async function followClaude(
   $: Engine, status: 'busy' | 'waiting' | 'idle', isFullscreen: boolean | undefined,
 ): Promise<void> {
   const mine = (await $.ui.panes()).find(p => p.id === PANE_ID)
@@ -346,7 +348,7 @@ export async function followClaude(
 }
 
 /** The person closed the pane: no more auto-open in this session. */
-export async function closedByPerson($: Engine): Promise<void> {
+async function closedByPerson($: Engine): Promise<void> {
   await update($, sessionAtom, s => ({ ...s, paneOpen: false, autoOpenThisSession: false }))
 }
 
@@ -375,7 +377,7 @@ async function setPrefs(
 
 const USAGE = 'Usage: /morse [help] [mode ear|silent] [speed 5–30] [groups on|off] [auto on|off] [reset]. How to practise: /morse help'
 
-export const HELP = [
+const HELP = [
   'How to practise Morse code:',
   '1. Focus the Morse pane: Ctrl+X Tab, or click it. Until then your keys go to the chat. (/morse opens it.)',
   '2. Press Enter. Each new character starts with a card: listen, then press that character.',
@@ -390,7 +392,7 @@ export const HELP = [
 ].join('\n')
 
 /** `/morse` and its subcommands; returns the text shown in the transcript. */
-export async function runCommand($: Engine, args: string, isFullscreen: boolean): Promise<string> {
+async function runCommand($: Engine, args: string, isFullscreen: boolean): Promise<string> {
   const words = args.trim().toLowerCase().split(/\s+/).filter(Boolean)
   const [verb, value] = words
 
@@ -447,4 +449,44 @@ export async function runCommand($: Engine, args: string, isFullscreen: boolean)
     return note === '' ? 'Morse progress reset.' : `Morse progress reset in this session only${note}.`
   }
   return USAGE
+}
+
+// Whether the terminal docks panes beside the chat, as the last drawing reported it. A module
+// variable is enough: a reload loses it until the next status-line drawing reports it again.
+let isFullscreen: boolean | undefined
+
+export const register: Register = on => {
+  on('session.start', async ($, e, next) => {
+    await $.command.register({ name: 'morse', description: 'Learn Morse code in a pane beside the chat' })
+    await loadSession($)
+    return next(e)
+  })
+
+  on('command.run', { command: 'morse' }, async ($, e) => {
+    return { text: await runCommand($, e.args ?? '', e.presentation?.isFullscreen ?? false) }
+  })
+
+  on('session.state', async ($, e, next) => {
+    await followClaude($, e.status, isFullscreen)
+    return next(e)
+  })
+
+  on('ui.render', { component: 'StatusLine' }, async ($, e, next) => {
+    if (e.viewport?.isFullscreen !== undefined) isFullscreen = e.viewport.isFullscreen
+    return next(e)
+  })
+
+  on('ui.render', { component: 'Pane', requestId: 'morse' }, async ($, e) => {
+    return drawPane(await readSession($), e.props.isFocused, $.ui.resolve(e))
+  })
+
+  on('ui.key', { component: 'Pane', requestId: 'morse' }, async ($, e, next) => {
+    if (e.ctrl || e.meta || passesThrough(e.key)) return next(e)
+    return (await handleKey($, { key: e.key })) ? {} : next(e)
+  })
+
+  on('ui.close', async ($, e, next) => {
+    if (e.id === PANE_ID && e.origin.kind === 'person') await closedByPerson($)
+    return next(e)
+  })
 }

@@ -1,5 +1,5 @@
 // The trainer as a pure state machine: a key press (or Claude's status) in, a new state plus
-// effects out. Effects are carried out by hooks/actions.ts.
+// effects out. Effects are carried out by hooks/register.ts.
 
 import { MAX_GROUP, recordAnswer, stepName, type Mode, type Outcome, type Progress } from './course'
 import { nextChar, nextGroup } from './generator'

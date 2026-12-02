@@ -22,6 +22,7 @@ claude plugin validate plugins/morse   # manifest, hooks scan, strict type check
 ## Gotchas (mod API, Claude Code 2.1.333)
 
 - The test kit's `$` only raises events; test hooks can't call `$`. Test `$`-level code through the plugin's own hooks (`command.run`, `session.state`, `ui.render`), answering `$` calls beneath with `on('<call>', () => ({ value }))` (`hooks/testkit.ts` has a memory store). `ui.key` and `ui.close` can't be raised in tests.
-- The hooks scan must see every `$` call and state read: `read`/`update` only on an atom declared in the same file (`hooks/actions.ts`), matcher values as string literals.
+- The hooks scan must see every `$` call and state read: `read`/`update` only on an atom declared in the same file (`hooks/register.ts`), matcher values as string literals.
+- The plugin directory reads `$` only as a plain `$.noun.method(...)` call, in `read`/`update`, or passed whole to a function declared at the top level of the file that declares the hooks. So every function that takes `$` stays in `hooks/register.ts`; `src/` and `hooks/pane.tsx` never see `$`.
 - The `$.state` contract (`types/index.d.ts`) must not import anything; it mirrors the `src/` types.
 - An unanswered `$` call rejects in tests; a test hook that throws is only "skipped".
