@@ -1,3 +1,5 @@
+<img src="plugins/morse/.claude-plugin/icon.png" alt="" width="96">
+
 # Morse for Claude Code
 
 **Learn Morse code while Claude works.** This Claude Code plugin opens a small trainer pane beside the chat while Claude works on your task. It pauses when Claude is done. You learn by ear or silently, with the Koch method, right in the terminal.
