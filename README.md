@@ -1,4 +1,4 @@
-<img src="plugins/morse/.claude-plugin/icon.png" alt="" width="96">
+<img src="plugins/morse-trainer/.claude-plugin/icon.png" alt="" width="96">
 
 # Morse for Claude Code
 
@@ -31,23 +31,23 @@
 In Claude Code:
 
 ```
-/plugin install morse --marketplace and-n/morse_clode
+/plugin install morse-trainer --marketplace and-n/morse_clode
 ```
 
 Or from your shell, then start a new session:
 
 ```sh
 claude plugin marketplace add and-n/morse_clode
-claude plugin install morse@morse-clode
+claude plugin install morse-trainer@morse-clode
 ```
 
-`claude plugin list` then shows `morse@morse-clode`, and `/morse` opens the pane.
+`claude plugin list` then shows `morse-trainer@morse-clode`, and `/morse` opens the pane.
 
 **Update:**
 
 ```sh
 claude plugin marketplace update morse-clode
-claude plugin update morse@morse-clode
+claude plugin update morse-trainer@morse-clode
 ```
 
 Then run `/reload-plugins` in any session that is already open.
@@ -55,7 +55,7 @@ Then run `/reload-plugins` in any session that is already open.
 **Uninstall:**
 
 ```sh
-claude plugin uninstall morse@morse-clode
+claude plugin uninstall morse-trainer@morse-clode
 claude plugin marketplace remove morse-clode
 ```
 
@@ -153,14 +153,14 @@ Everything stays on your machine.
 ## Development
 
 ```sh
-claude plugin test plugins/morse       # tests
-claude plugin validate plugins/morse   # manifest, hooks scan, strict type check
-claude plugin validate .               # the marketplace
-claude --plugin-dir plugins/morse      # a session with your working copy
+claude plugin test plugins/morse-trainer       # tests
+claude plugin validate plugins/morse-trainer   # manifest, hooks scan, strict type check
+claude plugin validate .                       # the marketplace
+claude --plugin-dir plugins/morse-trainer      # a session with your working copy
 ```
 
-- **`plugins/morse/src/`** is pure logic: the codes, timing, WAV rendering, the course and the trainer. It has no Claude Code API, so it can be tested on its own.
-- **`plugins/morse/hooks/`** is the Claude Code side: the pane, keys, commands and the store shared between sessions.
+- **`plugins/morse-trainer/src/`** is pure logic: the codes, timing, WAV rendering, the course and the trainer. It has no Claude Code API, so it can be tested on its own.
+- **`plugins/morse-trainer/hooks/`** is the Claude Code side: the pane, keys, commands and the store shared between sessions.
 
 ## License
 

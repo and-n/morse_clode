@@ -35,7 +35,7 @@ function emptySession(): Session {
 
 // Change the shape tag whenever `Session` changes: a value an older version stored is then
 // read as the initial value instead of being misread.
-const sessionAtom = atom({ plugin: 'morse', key: 'session' } as const, emptySession(), { shape: 'session-8' })
+const sessionAtom = atom({ plugin: 'morse-trainer', key: 'session' } as const, emptySession(), { shape: 'session-8' })
 
 /** The session as the pane draws it. */
 function readSession($: Engine): Promise<Session> {

@@ -7,7 +7,7 @@ import { DEFAULT_PREFS } from '../src/trainer'
 import { memoryStore, type StoreControl } from './testkit'
 
 const PANE = {
-  plugin: 'morse',
+  plugin: 'morse-trainer',
   component: 'Pane',
   requestId: 'morse',
   props: {
@@ -52,7 +52,7 @@ async function start($: Engine, on: On, options: Options = {}) {
   if (audio === 'hang') on('audio.play', () => { plays.count++; return new Promise<never>(() => {}) })
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   const status = await $.ui.mount({
-    plugin: 'morse', surface: 'terminal', component: 'StatusLine',
+    plugin: 'morse-trainer', surface: 'terminal', component: 'StatusLine',
     props: { text: null, isManaged: false, isWorking: false, maxRows: 1, columns: 160 },
     viewport: { columns: 160, rows: 40, isFullscreen: fullscreen },
   })

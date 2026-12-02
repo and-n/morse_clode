@@ -53,6 +53,6 @@ export type MorseSession = {
 
 declare module 'claude-code' {
   interface PluginState {
-    morse: { session: Shaped<MorseSession> }
+    'morse-trainer': { session: Shaped<MorseSession> }
   }
 }
