@@ -2,6 +2,17 @@
   "name": "morse",
   "version": "0.1.0",
   "description": "Learn Morse code in a pane beside the chat while Claude works.",
-  "types": "./types/index.d.ts",
-  "license": "MIT"
+  "author": {
+    "name": "Andrei Tonevitskii"
+  },
+  "homepage": "https://github.com/and-n/morse_clode",
+  "repository": "https://github.com/and-n/morse_clode",
+  "license": "MIT",
+  "keywords": [
+    "morse",
+    "koch",
+    "learning",
+    "pane"
+  ],
+  "types": "./types/index.d.ts"
 }

@@ -1,5 +1,5 @@
 // International Morse code for letters and digits, and PARIS timing.
-// Codes mirror the Tapper app's MorseCore; the Koch order is Tapper's without punctuation.
+// The Koch order is the usual one (K M U R E S N A P …) without punctuation.
 
 export type MorseElement = '.' | '-'
 
@@ -18,7 +18,6 @@ export const LATIN: ReadonlyArray<readonly [string, string]> = [
 export const KOCH_ORDER = 'KMURESNAPTLWIJZFOYVG5Q92H38B47C1D60X'
 
 const codeByChar = new Map(LATIN)
-const charByCode = new Map(LATIN.map(([char, code]) => [code, char] as const))
 
 /** The code for one character, ignoring case; `undefined` for anything else. */
 export function codeOf(char: string): string | undefined {
@@ -26,11 +25,6 @@ export function codeOf(char: string): string | undefined {
   const upper = char.toUpperCase()
   if ([...upper].length !== 1) return undefined // e.g. "ß" uppercases to "SS"
   return codeByChar.get(upper)
-}
-
-/** The character a code spells, if any. */
-export function charOf(code: string): string | undefined {
-  return charByCode.get(code)
 }
 
 /** PARIS timing: one unit in seconds. */

@@ -1,6 +1,9 @@
 {
   "name": "morse-clode",
-  "owner": { "name": "and-n" },
+  "owner": {
+    "name": "and-n"
+  },
+  "description": "Morse for Claude Code: learn Morse code in a pane beside the chat while Claude works.",
   "plugins": [
     {
       "name": "morse",
