@@ -206,8 +206,8 @@ const current = <T>(value: T | undefined, key: StoreKey, at: number): T | undefi
   latest[key] === undefined && (writes[key] ?? 0) === at ? value : undefined
 
 /** The stored mode to keep on a pref change: as read, as about to be stored, or as last seen. */
-const keptMode = (read: Session['prefs'] | undefined) =>
-  (read ?? (latest.prefs?.value as Session['prefs'] | undefined))?.mode ?? storedMode
+const keptMode = (readPrefs: Session['prefs'] | undefined) =>
+  (readPrefs ?? (latest.prefs?.value as Session['prefs'] | undefined))?.mode ?? storedMode
 
 /**
  * Prefs as stored, but with this session's own mode: a mode arriving from another session would
