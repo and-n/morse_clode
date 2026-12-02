@@ -2,7 +2,7 @@
 
 # Morse for Claude Code
 
-**Learn Morse code while Claude works.** This Claude Code plugin opens a small trainer pane beside the chat while Claude works on your task. It pauses when Claude is done. You learn by ear or silently, with the Koch method, right in the terminal.
+**Your agent is busy. Make your waiting time useful: learn Morse code.** This Claude Code plugin opens a small trainer pane beside the chat while Claude works on your task. It pauses when Claude is done. You learn by ear or silently, with the Koch method, right in the terminal.
 
 ```
 ┌ Morse ─────────────────────────────────────────────────────────┐
@@ -13,11 +13,29 @@
 └────────────────────────────────────────────────────────────────┘
 ```
 
+## Why learn Morse while you wait?
+
+- **You already have the time.** Each task you give Claude leaves you a few minutes of waiting. Most of us spend them scrolling a feed. Spend them learning a skill instead: a minute here and two minutes there soon add up to the whole alphabet.
+- **Short sessions suit Morse.** Morse is a rhythm, not a table you memorize. A rhythm sticks with short, frequent practice, and the gaps between your prompts are just that.
+- **It stops when Claude does.** It never pulls you into a rabbit hole. The pane pauses the moment Claude finishes or needs you, so you return to the chat without losing your place.
+- **A trick your friends will remember.**
+  - Tap a secret message on the table.
+  - Blink one with a flashlight.
+  - Hear the hidden message in a film's soundtrack.
+  - Read the beeps everyone else just hears.
+
+  `··· ─── ···` is only the start.
+- **A way into radio.** Morse is still on the air on the amateur radio bands. The Koch method used here is a common way radio amateurs learn it.
+
+Ready to start? Install it with `/plugin install morse-trainer --marketplace and-n/morse_clode`, give Claude a task, and meet K and M.
+
+## What you get
+
 - **By ear or silent.** By ear, a character plays and you press its key. Silent, a character is shown and you type its code with `.` and `-`.
 - **Koch method.** You start with K and M at full speed. A new character joins once you know the ones you have.
 - **Step by step.** By ear, each lesson climbs from single characters to pairs, threes, fours and fives before the next character comes.
 - **Made for beginners.** There is a short introduction and a card for every new character with its code and sound. The codes are one key away.
-- **Stays out of your way.** It never takes the keyboard by itself. It pauses when Claude finishes or needs you, and it remembers your progress across sessions.
+- **Stays out of your way.** It never takes the keyboard by itself, and it remembers your progress across sessions.
 - **Range.** Letters A–Z and digits 0–9, at 5–30 WPM. A Russian keyboard layout works too, because keys are read by position.
 
 ## Requirements
