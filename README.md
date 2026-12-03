@@ -161,12 +161,43 @@ In this example:
   - Check that the pane has the focus.
 - **The pane says "Switch the keyboard layout to EN".** You typed a character that isn't on a QWERTY or ЙЦУКЕН key. Switch the layout.
 
-## Privacy
+## Privacy and what the plugin hooks
 
-Everything stays on your machine.
-- The plugin makes no network requests.
-- Your progress and settings are kept in the plugin's own store in your Claude Code configuration folder.
-- It never reads your prompts or Claude's answers. It only checks whether Claude is busy.
+Everything stays on your machine. The plugin is a Claude Code mod: one hooks module, `plugins/morse-trainer/hooks/register.ts`, that Claude Code runs inside itself. Here is all of what it hooks and what it calls.
+
+### Hooks
+
+| Event | What the plugin does there |
+| --- | --- |
+| `session.start` | Registers `/morse`. Loads your settings and progress. Checks the platform, to know whether sound can play. |
+| `command.run` for `/morse` | Answers `/morse` and its subcommands. No other command is touched. |
+| `session.state` | Learns whether Claude is busy, waiting for you or done. It opens the pane while Claude works, and pauses the trainer when Claude finishes or needs you. |
+| `ui.render` for the status line | Reads only whether the layout is fullscreen, then draws the status line as before. |
+| `ui.render` for its own pane | Draws the Morse pane. |
+| `ui.key` for its own pane | Gets keys only while its pane has the focus. Keys with `Ctrl` or `Cmd`, and keys the trainer doesn't use (such as `Esc`), go on to Claude Code unchanged. |
+| `ui.close` | When you close the Morse pane, it remembers not to reopen it in this session. Closing any other pane is passed on untouched. |
+
+### Calls
+
+- **`$.ui`**
+  - `open`, `panes` and `resolve`: open, find and draw its own pane.
+  - `status`: shows `Morse: /morse` in the status line when the pane can't open by itself.
+- **`$.audio.play`**: plays the Morse clips. They are WAV sound rendered by the plugin itself. Claude Code plays them on macOS only.
+- **`$.store`**: keeps your settings and progress between sessions, in the plugin's own store in your Claude Code configuration folder.
+  - Settings: mode, speed, auto-open, groups, and whether you've seen the introduction.
+  - Progress: open characters, the current step, your last answers, per-character tallies and practice days.
+- **`$.state`**: keeps the trainer's state for this session.
+- **`$.clock`**: times the pause before the next exercise, and dates your practice days for the streak.
+- **`$.command.register`**: adds `/morse`.
+- **`$.session.info`**: reads the platform.
+
+### What it never does
+
+- Reads your prompts, Claude's answers, tool calls or your files.
+- Makes network requests.
+- Starts processes of its own.
+- Calls a model.
+- Changes Claude Code's settings or permissions.
 
 ## Development
 

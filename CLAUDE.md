@@ -11,6 +11,7 @@ A Claude Code mod (function-hooks plugin) that teaches Morse code in a pane next
 - Pure logic (code table, timing, WAV rendering, course) stays free of the Claude Code API so it can be tested on its own.
 - Letters and digits only (36 characters), international codes; the Koch order is the usual one with punctuation removed.
 - How progress works (Koch window, the by-ear ladder, two windows) is described in `README.md` under "How you progress"; keep it in step with `src/course.ts`.
+- `README.md` "Privacy and what the plugin hooks" lists every hook and `$` call of `hooks/register.ts`; keep it in step with what `claude plugin validate` reports under `hooks:` and `calls:`.
 
 ## Build and test
 
